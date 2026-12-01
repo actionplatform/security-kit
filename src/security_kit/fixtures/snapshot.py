@@ -20,16 +20,16 @@ SETTINGS = (
 )
 
 
-def _probe_team(row: Row) -> bool:
+def _named_by_the_kit(row: Row) -> bool:
     return (text(row, "name") or "").startswith("seckit-")
 
 
-def _probe_member(row: Row) -> bool:
+def _probe_address(row: Row) -> bool:
     return (text(row, "email") or "").endswith(".invalid")
 
 
-def _anything(row: Row) -> bool:
-    return True
+def _never(row: Row) -> bool:
+    return False
 
 
 @dataclass(frozen=True)
@@ -40,13 +40,16 @@ class Listing:
 
 
 LISTINGS = (
-    Listing("/api/v1/freezes", "id", _anything),
-    Listing("/api/v1/ci-hosts", "id", _anything),
-    Listing("/api/v1/invitations", "id", _anything),
-    Listing("/api/v1/teams", "id", _probe_team),
-    Listing("/api/v1/members", "user_id", _probe_member),
-    Listing("/api/v1/hosts", "id", lambda row: False),
+    Listing("/api/v1/freezes", "id", _named_by_the_kit),
+    Listing("/api/v1/ci-hosts", "id", _named_by_the_kit),
+    Listing("/api/v1/invitations", "id", _probe_address),
+    Listing("/api/v1/teams", "id", _named_by_the_kit),
+    Listing("/api/v1/members", "user_id", _probe_address),
+    Listing("/api/v1/hosts", "id", _never),
 )
+
+
+RESTORE_BUDGET = 200
 
 
 class RestoreFailed(RuntimeError):
@@ -88,6 +91,7 @@ class OrgState:
         return snapshot
 
     def restore(self, snapshot: OrgSnapshot) -> list[str]:
+        self.client.policy.max_requests = max(self.client.policy.max_requests, self.client.policy.sent + RESTORE_BUDGET)
         done: list[str] = []
         problems: list[str] = []
         for path, before in snapshot.settings.items():
