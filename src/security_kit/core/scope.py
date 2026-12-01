@@ -33,6 +33,7 @@ ORG_WRITES: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
 RESTORE_DELETES = re.compile(r"^/api/v1/(freezes|ci-hosts|teams|invitations|members)/([^/]+)$")
 SANDBOX_TEAM_ROLE = re.compile(r"^/api/v1/teams/([^/]+)/members/[^/]+$")
 TEAM_MEMBERS = re.compile(r"^/api/v1/teams/([^/]+)/members$")
+FREEZE_PATH = re.compile(r"^/api/v1/freezes/([^/]+)$")
 SCOPED_WRITES = frozenset(
     {
         "/api/auth/sign-in",
@@ -157,7 +158,8 @@ class RequestPolicy:
             return
         if path == "/api/v1/freezes" and isinstance(body, dict) and body.get("project_id") in self.sandbox_projects:
             return
-        if method in ("PATCH", "DELETE") and path.removeprefix("/api/v1/freezes/") in self.sandbox_freezes:
+        freeze = FREEZE_PATH.match(path)
+        if method in ("PATCH", "DELETE") and freeze and freeze.group(1) in self.sandbox_freezes:
             return
         creating = self.provisioning and method == "POST" and path == "/api/v1/projects"
         if creating and isinstance(body, dict) and body.get("name") == self.sandbox_name:

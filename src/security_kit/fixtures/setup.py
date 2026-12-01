@@ -136,7 +136,11 @@ class Provisioner:
         listing = self.client.request(
             "GET", "/api/v1/freezes", self.accounts.who(Role.owner), headers=self._headers()
         ).json()
-        found = [i for f in rows(listing) if text(f, "project_id") == project and (i := text(f, "id"))]
+        found = [
+            i
+            for f in rows(listing)
+            if text(f, "project_id") == project and text(f, "name") == FREEZE and (i := text(f, "id"))
+        ]
         self.client.policy.sandbox_freezes.update(found)
         return found
 
