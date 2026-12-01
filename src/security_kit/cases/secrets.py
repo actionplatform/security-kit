@@ -82,14 +82,14 @@ def _job_logs(ctx: Context) -> list[Reply]:
         "CANARIES",
         "planted canary secrets never appear in any readable answer",
         Severity.critical,
-        "none of SECKIT_CANARIES appears in configuration, plugin options, app settings or job logs, for any role",
+        "none of KIT_CANARIES appears in configuration, plugin options, app settings or job logs, for any role",
     )
 )
 def canaries(ctx: Context) -> Outcome:
     values = [c.get_secret_value() for c in ctx.settings.canaries]
     if not values:
         return skipped(
-            "SECKIT_CANARIES is empty: plant canary values in plugin options, CI hosts and OAuth apps of the dev organization"
+            "KIT_CANARIES is empty: plant canary values in plugin options, CI hosts and OAuth apps of the dev organization"
         )
     replies = crawl(ctx)
     if ctx.a.app and ctx.accounts.has(Role.viewer):

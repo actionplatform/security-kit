@@ -115,9 +115,7 @@ def ci_host(ctx: Context) -> Outcome:
     )
 )
 def sinkhole(ctx: Context) -> Outcome:
-    base = need(str(ctx.settings.sinkhole_url) if ctx.settings.sinkhole_url else None, "SECKIT_SINKHOLE_URL").rstrip(
-        "/"
-    )
+    base = need(str(ctx.settings.sinkhole_url) if ctx.settings.sinkhole_url else None, "KIT_SINKHOLE_URL").rstrip("/")
     token = new_token()
     who = ctx.who(Role.owner)
     created = ctx.client.request(

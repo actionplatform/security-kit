@@ -39,7 +39,7 @@ def _meta(suffix: str, title: str, sec: SecClass, references: tuple[str, ...]) -
 
 
 def _replay(ctx: Context, pattern: str) -> Outcome:
-    directory = need(str(ctx.settings.payloads_dir) if ctx.settings.payloads_dir else None, "SECKIT_PAYLOADS_DIR")
+    directory = need(str(ctx.settings.payloads_dir) if ctx.settings.payloads_dir else None, "KIT_PAYLOADS_DIR")
     payloads = _payloads(Path(directory), pattern)
     if not payloads:
         return passed(f"no payload file matches {pattern}", notes=["nothing replayed"])

@@ -41,7 +41,7 @@ class Context:
 
     def require_web(self) -> None:
         if self.settings.web_url is None:
-            raise Unavailable("SECKIT_WEB_URL is not set")
+            raise Unavailable("KIT_WEB_URL is not set")
 
 
 registry: Registry[Context] = Registry()
