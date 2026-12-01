@@ -1,0 +1,66 @@
+[project]
+name = "security-kit"
+version = "0.0.0"
+description = "Authenticated, read-only security test kit for the Action Platform."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.13,<3.14"
+authors = [{ name = "Action Platform" }]
+dependencies = [
+  "httpx (>=0.28,<0.29)",
+  "pydantic (>=2.10,<3)",
+  "pydantic-settings (>=2.7,<3)",
+]
+
+[project.scripts]
+seckit = "security_kit.runner.cli:main"
+
+[tool.poetry]
+packages = [{ include = "security_kit", from = "src" }]
+
+[tool.poetry.group.dev.dependencies]
+ruff = "0.8.4"
+mypy = "1.14.1"
+pytest = "8.3.4"
+pytest-cov = "6.0.0"
+import-linter = "2.1"
+pip-audit = "2.7.3"
+pre-commit = "4.0.1"
+
+[build-system]
+requires = ["poetry-core>=2.0,<3.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "ANN", "PT", "C4", "RET"]
+ignore = ["E501", "S101", "S105", "S106", "S311", "RUF012"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN", "S", "PT011"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+packages = ["security_kit"]
+disallow_any_explicit = true
+warn_unreachable = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers -q"
+
+[tool.coverage.run]
+source = ["security_kit"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = true
