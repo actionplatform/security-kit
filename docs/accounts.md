@@ -15,6 +15,9 @@ The kit never creates an account, an invitation or a token. Everything below is 
 | `KIT_SANDBOX_TEAM` | id of the team that owns the sandbox project; the maintainer creates it and seats the role accounts in it |
 | `KIT_MAX_REQUESTS` | hard request cap per run, default 1500, at most 5000 |
 | `KIT_REQUESTS_PER_SECOND` | default 2, at most 10 |
+| `KIT_ORG_WRITES` | `true` admits the org-level write routes in the scoped organization (with `--i-understand-org-writes`); the owner snapshots the org-level settings and lists first and the run writes them back and removes what it created, failing loudly when it cannot |
+| `KIT_INVITE_EMAIL` | the only address an invitation probe may use with `KIT_ORG_WRITES`; pick one that is already a member, so nothing is sent |
+| `KIT_SANDBOX_THROWAWAY` | `true` lets `--throwaway --i-understand-this-is-throwaway` run on the shared instance, limited to the throwaway cases that act inside the sandbox project; approvals are decided only when they belong to the sandbox |
 
 ## One account per role, in the playground organization
 

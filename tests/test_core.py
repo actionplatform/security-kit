@@ -103,6 +103,11 @@ class TestGuard:
         with pytest.raises(TargetRefused, match="never run there"):
             check_target(cloud_settings(throwaway_hosts=[CLOUD]), throwaway=True, acknowledged=True)
 
+    def test_sandbox_throwaway_on_cloud_needs_the_opt_in_and_acknowledgement(self) -> None:
+        with pytest.raises(TargetRefused, match="i-understand"):
+            check_target(cloud_settings(sandbox_throwaway=True), throwaway=True)
+        assert check_target(cloud_settings(sandbox_throwaway=True), throwaway=True, acknowledged=True) == [CLOUD]
+
 
 class TestPolicy:
     def scoped(self) -> RequestPolicy:
@@ -141,6 +146,61 @@ class TestPolicy:
         policy.check("GET", "/api/v1/projects/sandbox/apps", None, {}, None, False)
         with pytest.raises(OutOfScope):
             policy.check("GET", "/api/v1/projects/playground-project", None, {}, None, False)
+
+    def test_org_writes_are_off_by_default(self) -> None:
+        with pytest.raises(OutOfScope):
+            self.scoped().check("PUT", "/api/v1/settings/timezone", {"timezone": "UTC"}, {}, None, False)
+
+    def test_org_writes_admit_only_the_listed_routes(self) -> None:
+        policy = self.scoped()
+        policy.org_writes = True
+        policy.invite_email = "kit@example.test"
+        policy.sandbox_team = "sandbox-team"
+        for method, path in (
+            ("PUT", "/api/v1/settings/timezone"),
+            ("PUT", "/api/v1/approval-policies"),
+            ("PATCH", "/api/v1/organization"),
+            ("POST", "/api/v1/freezes"),
+            ("POST", "/api/v1/teams/sandbox-team/members"),
+            ("POST", "/api/auth/sign-up"),
+            ("TRACE", "/api/health"),
+        ):
+            policy.check(method, path, {}, {}, None, False)
+        policy.check("POST", "/api/v1/invitations", {"email": "kit@example.test"}, {}, None, False)
+        for method, path, body in (
+            ("POST", "/api/v1/invitations", {"email": "someone@example.com"}),
+            ("DELETE", "/api/v1/members/real-user", None),
+            ("DELETE", "/api/v1/projects/playground-project", None),
+            ("DELETE", "/api/v1/teams/real-team", None),
+            ("PUT", "/api/v1/hosts/real-host/token", {}),
+            ("POST", "/api/v1/teams/general/members", {}),
+            ("PATCH", "/api/v1/organization", {"plan": "x"}),
+            ("POST", "/api/v1/projects/sandbox/apps/app/deployments/real-deployment/promote", {}),
+        ):
+            with pytest.raises(OutOfScope):
+                policy.check(method, path, body, {}, None, False)
+        with pytest.raises(OutOfScope):
+            policy.check("PUT", "/api/v1/settings/timezone", {}, {"x-organization": "another-org"}, None, False)
+        policy.restorable.add("probe-team")
+        policy.check("DELETE", "/api/v1/teams/probe-team", None, {}, None, False)
+
+    def test_deciding_on_a_shared_instance_needs_a_sandbox_request(self) -> None:
+        policy = self.scoped()
+        policy.throwaway = True
+        policy.sandbox_approvals.add("sandbox-request")
+        policy.check("POST", "/api/v1/approvals/sandbox-request/approve", {}, {}, None, False)
+        with pytest.raises(OutOfScope, match="sandbox project may be decided"):
+            policy.check("POST", "/api/v1/approvals/real-request/approve", {}, {}, None, False)
+
+    def test_sandbox_team_roles_change_only_in_throwaway_runs(self) -> None:
+        policy = self.scoped()
+        policy.sandbox_team = "sandbox-team"
+        with pytest.raises(OutOfScope):
+            policy.check("PUT", "/api/v1/teams/sandbox-team/members/user", {}, {}, None, False)
+        policy.throwaway = True
+        policy.check("PUT", "/api/v1/teams/sandbox-team/members/user", {}, {}, None, False)
+        with pytest.raises(OutOfScope):
+            policy.check("PUT", "/api/v1/teams/general/members/user", {}, {}, None, False)
 
     def test_hostile_ids_ride_on_the_absent_prefix(self) -> None:
         policy = self.scoped()

@@ -46,7 +46,9 @@ def delete_created(path: str) -> Callable[[Context, Reply], None]:
 
 
 def invite_body(ctx: Context) -> JsonValue:
-    return {"email": f"seckit-probe+{secrets.token_hex(4)}@example.invalid", "role": "member", "teams": []}
+    chosen = ctx.settings.invite_email if ctx.settings.org_writes else None
+    email = chosen or f"seckit-probe+{secrets.token_hex(4)}@example.invalid"
+    return {"email": email, "role": "member", "teams": []}
 
 
 def team_body(ctx: Context) -> JsonValue:
@@ -670,7 +672,12 @@ ENTRIES: tuple[Entry, ...] = (
             "POST",
             "/api/v1/ci-hosts",
             Perm.org_manage,
-            lambda c: {"kind": absent("kind"), "base_url": "https://seckit.invalid", "token": "seckit-probe"},
+            lambda c: {
+                "kind": absent("kind"),
+                "name": "seckit-probe",
+                "base_url": "https://seckit.invalid",
+                "token": "seckit-probe",
+            },
             positive=False,
             org_header=True,
             cleanup=delete_created("/api/v1/ci-hosts/{id}"),
