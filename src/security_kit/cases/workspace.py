@@ -127,7 +127,7 @@ def _job_outcome(ctx: Context, job: str, who: Identity) -> tuple[str, list[Reply
             error = (text(reply.json(), "error") or "").lower()
             if status == "done":
                 return "accepted", replies
-            return ("refused" if "protect" in error else "inconclusive"), replies
+            return ("refused" if "protected branch" in error else "inconclusive"), replies
     return "inconclusive", replies
 
 
