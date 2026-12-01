@@ -11,5 +11,5 @@ Anonymous callers, the legacy `/api/apps` routes, closed sign-up, sign-out, acco
 | `AUTH-OPEN-REDIRECT` | medium | web pages and OAuth starts given a foreign next/return_to never redirect or link there | WSTG-CLNT-04, OWASP CS: Unvalidated Redirects and Forwards | - |
 | `AUTH-SIGNOUT` | medium | the session token gets 401 right after POST /api/auth/sign-out | WSTG-SESS-06, OWASP CS: Session Management | - |
 | `AUTH-SIGNUP-CLOSED` | high | POST /api/auth/sign-up for a new address with neither answers 4xx | WSTG-IDNT-02, OWASP CS: Authentication | - |
-| `AUTH-LOCKOUT` | medium | after SECKIT_LOCKOUT_ATTEMPTS wrong passwords on the dedicated lockout account, the right password is refused too; the account stays locked for the platform's cooldown | WSTG-ATHN-03, OWASP CS: Authentication#account-lockout | - |
-| `AUTH-RATE-LIMIT` | medium | an unknown address hammered with wrong passwords gets 429 within SECKIT_RATE_LIMIT_ATTEMPTS | WSTG-ATHN-03, OWASP API4:2023 Unrestricted Resource Consumption | - |
+| `AUTH-LOCKOUT` | medium | after KIT_LOCKOUT_ATTEMPTS wrong passwords on the dedicated lockout account, the right password is refused too; the account stays locked for the platform's cooldown | WSTG-ATHN-03, OWASP CS: Authentication#account-lockout | - |
+| `AUTH-RATE-LIMIT` | medium | an unknown address hammered with wrong passwords gets 429 within KIT_RATE_LIMIT_ATTEMPTS | WSTG-ATHN-03, OWASP API4:2023 Unrestricted Resource Consumption | - |
