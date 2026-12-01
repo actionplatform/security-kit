@@ -76,7 +76,7 @@ class Provisioner:
             return self.done
         self.client.policy.sandbox_projects.add(project)
         wanted = [u for u in (self.settings.fixture_repo_url, self.settings.fixture_repo_url_2) if u]
-        apps = self._apps(project)
+        apps = self._apps(project) if wanted else []
         for url in wanted[len(apps) :]:
             self._call("POST", f"/api/v1/projects/{project}/apps", {"url": url})
         if self.settings.sandbox_fixtures:
@@ -89,7 +89,10 @@ class Provisioner:
                 "GET", "/api/v1/projects", self.accounts.who(Role.owner), headers=self._headers()
             ).json()
         )
-        found = app_ids(next((p for p in listing if text(p, "id") == project), {}))
+        row = next((p for p in listing if text(p, "id") == project), {})
+        if "apps" not in row:
+            raise Unavailable("the project listing carries no apps: cannot tell which fixture apps exist")
+        found = app_ids(row)
         self.client.policy.sandbox_apps.update(found)
         return found
 

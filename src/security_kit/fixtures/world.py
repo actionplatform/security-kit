@@ -59,9 +59,6 @@ def discover_a(client: Client, who: Identity, settings: Settings, org: str | Non
     client.policy.sandbox_projects.add(found.project)
 
     apps = app_ids(next((p for p in projects if text(p, "id") == found.project), {}))
-    if not apps:
-        listing = rows(client.request("GET", f"/api/v1/projects/{found.project}/apps", who, headers=headers).json())
-        apps = [a for r in listing if (a := text(r, "id"))]
     if any(pinned_app and pinned_app not in apps for pinned_app in (found.app, found.other_app)):
         raise Unavailable(f"a pinned app is not in the {settings.sandbox_project} project")
     found.app = found.app or (apps[0] if apps else None)
