@@ -242,7 +242,10 @@ def trace(ctx: Context) -> Outcome:
 def api_errors_json(ctx: Context) -> Outcome:
     replies = [
         ctx.client.request(
-            "GET", f"/api/v1/projects/{ABSENT}%3Cseckit%3E", ctx.who(Role.owner), headers=ctx.org_headers()
+            "GET",
+            f"/api/v1/projects/{ABSENT if ctx.client.policy.scoped else ''}%3Cseckit%3E",
+            ctx.who(Role.owner),
+            headers=ctx.org_headers(),
         )
     ]
     notes: list[str] = []
@@ -261,4 +264,4 @@ def api_errors_json(ctx: Context) -> Outcome:
     html = [r for r in replies if "html" in r.headers.get("content-type", "")]
     if html:
         return failed("an API error answered HTML", html, notes)
-    return passed("errors are JSON", replies, notes)
+    return passed("errors are JSON" + ("; only the 404 probe was sent" if notes else ""), replies, notes)
