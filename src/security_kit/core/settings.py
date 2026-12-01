@@ -121,4 +121,6 @@ class Settings(BaseSettings):
     canaries: list[SecretStr] = Field(default_factory=list)
     sinkhole_url: HttpUrl | None = None
     fixture_repo_url: str | None = None
+    fixture_repo_url_2: str | None = None
+    sandbox_fixtures: bool = False
     payloads_dir: Path | None = None
