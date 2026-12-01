@@ -112,3 +112,13 @@ def test_client_records_ids_a_post_created() -> None:
     for path in ("/api/v1/ci-hosts", "/api/v1/teams", "/api/auth/sign-in", "/api/v1/teams/t/members"):
         org.client.request("POST", path, OWNER, json_body={})
     assert org.client.policy.created == {("ci-hosts", "host-9")}
+
+
+def test_only_probe_members_are_recorded() -> None:
+    fake = FakePlatform()
+    replies = iter([{"id": "probe", "email": "x@example.invalid"}, {"id": "real", "email": "real@example.com"}])
+    fake.on("POST", "^/api/auth/members$", lambda call: respond(201, next(replies)))
+    org = org_state(fake)
+    org.client.request("POST", "/api/auth/members", OWNER, json_body={})
+    org.client.request("POST", "/api/auth/members", OWNER, json_body={})
+    assert org.client.policy.created == {("members", "probe")}
