@@ -1,0 +1,20 @@
+[importlinter]
+root_packages =
+    security_kit
+include_external_packages = False
+
+[importlinter:contract:layers]
+name = runner -> cases | throwaway -> fixtures -> core, never upwards
+type = layers
+layers =
+    security_kit.runner
+    security_kit.cases | security_kit.throwaway
+    security_kit.fixtures
+    security_kit.core
+
+[importlinter:contract:cases-independent]
+name = case modules never import each other
+type = independence
+modules =
+    security_kit.cases.*
+    security_kit.throwaway.*
