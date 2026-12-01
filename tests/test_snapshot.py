@@ -100,3 +100,25 @@ def test_restore_cancels_the_invitation_sent_to_the_invite_address() -> None:
     state["/api/v1/invitations"] = [{"id": "inv-new", "email": "kit@example.test"}]
     org.restore(snapshot)
     assert state["/api/v1/invitations"] == []
+
+
+def test_client_records_ids_a_post_created() -> None:
+    fake = FakePlatform()
+    fake.on("POST", "^/api/v1/ci-hosts$", static(201, {"id": "host-9"}))
+    fake.on("POST", "^/api/v1/teams$", static(200, {"id": "existing-team"}))
+    fake.on("POST", "^/api/auth/sign-in$", static(201, {"id": "owner-user"}))
+    fake.on("POST", "^/api/v1/teams/t/members$", static(201, {"id": "some-user"}))
+    org = org_state(fake)
+    for path in ("/api/v1/ci-hosts", "/api/v1/teams", "/api/auth/sign-in", "/api/v1/teams/t/members"):
+        org.client.request("POST", path, OWNER, json_body={})
+    assert org.client.policy.created == {("ci-hosts", "host-9")}
+
+
+def test_only_probe_members_are_recorded() -> None:
+    fake = FakePlatform()
+    replies = iter([{"id": "probe", "email": "x@example.invalid"}, {"id": "real", "email": "real@example.com"}])
+    fake.on("POST", "^/api/auth/members$", lambda call: respond(201, next(replies)))
+    org = org_state(fake)
+    org.client.request("POST", "/api/auth/members", OWNER, json_body={})
+    org.client.request("POST", "/api/auth/members", OWNER, json_body={})
+    assert org.client.policy.created == {("members", "probe")}

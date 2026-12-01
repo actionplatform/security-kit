@@ -45,7 +45,9 @@ def app_ids(project: Row) -> list[str]:
     return [a for r in rows(project.get("apps")) if (a := text(r, "id"))]
 
 
-def discover_a(client: Client, who: Identity, settings: Settings, org: str | None) -> Org:
+def discover_a(
+    client: Client, who: Identity, settings: Settings, org: str | None, approval_viewers: tuple[Identity, ...] = ()
+) -> Org:
     pinned = settings.ids_a
     found = Org(**{**pinned.model_dump(), "organization": org})
     headers = {"x-organization": org} if org else {}
@@ -72,9 +74,15 @@ def discover_a(client: Client, who: Identity, settings: Settings, org: str | Non
             rows(client.request("GET", "/api/v1/jobs", who, headers=headers, params={"app": found.app}).json())
         )
     if found.approval is None:
-        listing = rows(
-            client.request("GET", "/api/v1/approvals", who, headers=headers, params={"project": found.project}).json()
-        )
+        listing = [
+            row
+            for viewer in approval_viewers or (who,)
+            for row in rows(
+                client.request(
+                    "GET", "/api/v1/approvals", viewer, headers=headers, params={"project": found.project}
+                ).json()
+            )
+        ]
         client.policy.sandbox_approvals.update(
             i
             for r in listing
@@ -99,7 +107,8 @@ def discover(client: Client, accounts: Accounts, settings: Settings) -> World:
     try:
         who = accounts.who(Role.owner)
         org = org or text(client.request("GET", "/api/v1/me", who).json(), "organization", "id")
-        world.a = discover_a(client, who, settings, org)
+        viewers = (who, *(accounts.who(r) for r in (Role.maintainer, Role.deployer) if accounts.has(r)))
+        world.a = discover_a(client, who, settings, org, viewers)
     except Unavailable as e:
         world.notes.append(f"organization A: {e}")
         world.a = Org(**{**settings.ids_a.model_dump(), "organization": org})

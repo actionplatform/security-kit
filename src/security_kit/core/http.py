@@ -15,7 +15,7 @@ from pydantic import JsonValue
 from security_kit.core.guard import check_url, scoped_target
 from security_kit.core.models import Exchange
 from security_kit.core.redact import Redactor
-from security_kit.core.scope import RequestPolicy, body_of
+from security_kit.core.scope import RequestPolicy, body_of, created_collection
 from security_kit.core.settings import Settings
 
 BODY_EXCERPT = 600
@@ -198,6 +198,8 @@ class Client:
             self._sleep(self._retry_after(response))
 
         status = response.status_code if response is not None else None
+        if method.upper() == "POST" and status == 201 and response is not None:
+            self._note_created(urlsplit(url).path, response)
         text = response.text if response is not None else (error or "")
         reply_headers = response.headers if response is not None else httpx.Headers()
         exchange = Exchange(
@@ -213,6 +215,21 @@ class Client:
             elapsed_ms=elapsed,
         )
         return Reply(status or 0, reply_headers, text, exchange)
+
+    def _note_created(self, path: str, response: httpx.Response) -> None:
+        collection = created_collection(path)
+        if collection is None:
+            return
+        try:
+            body = response.json()
+        except ValueError:
+            return
+        if not isinstance(body, dict) or not isinstance(body.get("id"), str):
+            return
+        email = body.get("email")
+        if collection == "members" and not (isinstance(email, str) and email.endswith(".invalid")):
+            return
+        self.policy.created.add((collection, body["id"]))
 
     def _retry_after(self, response: httpx.Response | None) -> float:
         if response is None:
