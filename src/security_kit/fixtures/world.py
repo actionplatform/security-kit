@@ -40,6 +40,11 @@ def _named(found: list[Row], name: str) -> str | None:
     return next((text(r, "id") for r in found if text(r, "name") == name), None)
 
 
+def app_ids(project: Row) -> list[str]:
+    """The ids of a project's apps as the project listing gives them: native and nested app routes both take these."""
+    return [a for r in rows(project.get("apps")) if (a := text(r, "id"))]
+
+
 def discover_a(client: Client, who: Identity, settings: Settings, org: str | None) -> Org:
     pinned = settings.ids_a
     found = Org(**{**pinned.model_dump(), "organization": org})
@@ -53,11 +58,10 @@ def discover_a(client: Client, who: Identity, settings: Settings, org: str | Non
         return found
     client.policy.sandbox_projects.add(found.project)
 
-    apps = [
-        text(a, "id")
-        for a in rows(client.request("GET", f"/api/v1/projects/{found.project}/apps", who, headers=headers).json())
-    ]
-    apps = [a for a in apps if a]
+    apps = app_ids(next((p for p in projects if text(p, "id") == found.project), {}))
+    if not apps:
+        listing = rows(client.request("GET", f"/api/v1/projects/{found.project}/apps", who, headers=headers).json())
+        apps = [a for r in listing if (a := text(r, "id"))]
     if any(pinned_app and pinned_app not in apps for pinned_app in (found.app, found.other_app)):
         raise Unavailable(f"a pinned app is not in the {settings.sandbox_project} project")
     found.app = found.app or (apps[0] if apps else None)

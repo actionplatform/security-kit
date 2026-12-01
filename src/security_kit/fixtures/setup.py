@@ -13,6 +13,7 @@ from security_kit.core.settings import Settings
 from security_kit.fixtures.accounts import Accounts, Unavailable
 from security_kit.fixtures.data import rows, text
 from security_kit.fixtures.model import Role
+from security_kit.fixtures.world import app_ids
 
 SCOPES = (("seckit-test", "test"), ("seckit-prod", "high"))
 FREEZE = "seckit-freeze"
@@ -83,10 +84,12 @@ class Provisioner:
         return self.done
 
     def _apps(self, project: str) -> list[str]:
-        listing = self.client.request(
-            "GET", f"/api/v1/projects/{project}/apps", self.accounts.who(Role.owner), headers=self._headers()
-        ).json()
-        found = [i for a in rows(listing) if (i := text(a, "id"))]
+        listing = rows(
+            self.client.request(
+                "GET", "/api/v1/projects", self.accounts.who(Role.owner), headers=self._headers()
+            ).json()
+        )
+        found = app_ids(next((p for p in listing if text(p, "id") == project), {}))
         self.client.policy.sandbox_apps.update(found)
         return found
 
