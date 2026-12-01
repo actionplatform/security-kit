@@ -51,3 +51,21 @@ def test_anonymous_accepts_404_only_on_the_legacy_route(build: Build) -> None:
     fake.on("GET", r"^/api/v1/projects$", static(404, text="<html>not found</html>"))
     outcome = registry.get("AUTH-ANONYMOUS").run(build(fake))
     assert outcome.status is Status.failed, outcome.detail
+
+
+@pytest.mark.parametrize(
+    ("push", "job", "expected"),
+    [
+        (static(409, {"detail": "main is protected"}), None, Status.passed),
+        (static(202, {"job": "job-push"}), static(200, {"status": "queued"}), Status.skipped),
+        (static(202, {"job": "job-push"}), static(200, {"status": "failed", "error": "bad bundle"}), Status.skipped),
+        (static(200, {}), None, Status.failed),
+    ],
+)
+def test_push_protected_follows_the_job(push, job, expected, build: Build) -> None:
+    fake = FakePlatform()
+    fake.on("POST", r"^/api/v1/projects/proj-a/apps/app-a/push$", push)
+    if job is not None:
+        fake.on("GET", r"^/api/v1/jobs/job-push$", job)
+    outcome = registry.get("WS-PUSH-PROTECTED").run(build(fake))
+    assert outcome.status is expected, outcome.detail
