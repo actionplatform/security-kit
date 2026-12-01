@@ -155,12 +155,13 @@ class TestPolicy:
         policy = self.scoped()
         policy.org_writes = True
         policy.invite_email = "kit@example.test"
+        policy.sandbox_team = "sandbox-team"
         for method, path in (
             ("PUT", "/api/v1/settings/timezone"),
             ("PUT", "/api/v1/approval-policies"),
             ("PATCH", "/api/v1/organization"),
             ("POST", "/api/v1/freezes"),
-            ("POST", "/api/v1/teams/real-team/members"),
+            ("POST", "/api/v1/teams/sandbox-team/members"),
             ("POST", "/api/auth/sign-up"),
             ("TRACE", "/api/health"),
         ):
@@ -172,6 +173,9 @@ class TestPolicy:
             ("DELETE", "/api/v1/projects/playground-project", None),
             ("DELETE", "/api/v1/teams/real-team", None),
             ("PUT", "/api/v1/hosts/real-host/token", {}),
+            ("POST", "/api/v1/teams/general/members", {}),
+            ("PATCH", "/api/v1/organization", {"plan": "x"}),
+            ("POST", "/api/v1/projects/sandbox/apps/app/deployments/real-deployment/promote", {}),
         ):
             with pytest.raises(OutOfScope):
                 policy.check(method, path, body, {}, None, False)

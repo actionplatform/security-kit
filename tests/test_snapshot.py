@@ -50,7 +50,7 @@ def test_restore_writes_settings_back_and_removes_probe_records() -> None:
     org = org_state(platform(state))
     snapshot = org.take()
     state["/api/v1/settings/timezone"] = {"value": "changed"}
-    state["/api/v1/freezes"] = [{"id": "freeze-new"}]
+    state["/api/v1/freezes"] = [{"id": "freeze-new", "name": "seckit-probe"}]
     state["/api/v1/teams"] = [{"id": "team-new", "name": "seckit-probe-1"}]
     done = org.restore(snapshot)
     assert state["/api/v1/settings/timezone"] == {"value": "before"}
@@ -66,10 +66,13 @@ def test_restore_fails_loudly_on_what_it_cannot_undo() -> None:
     snapshot = org.take()
     state["/api/v1/members"] = [{"user_id": "someone", "email": "someone@example.com"}]
     state["/api/v1/hosts"] = [{"id": "host-new"}]
+    state["/api/v1/ci-hosts"] = [{"id": "someone-elses", "name": "jenkins"}]
     with pytest.raises(RestoreFailed, match="disappeared") as raised:
         org.restore(snapshot)
     assert "host-new" in str(raised.value)
     assert "someone" in str(raised.value)
+    assert "someone-elses" in str(raised.value)
+    assert state["/api/v1/ci-hosts"] == [{"id": "someone-elses", "name": "jenkins"}]
 
 
 def test_snapshot_needs_every_read() -> None:
@@ -77,3 +80,13 @@ def test_snapshot_needs_every_read() -> None:
     fake.on("GET", "^/api/v1/organizations$", static(200, []))
     with pytest.raises(RestoreFailed, match="cannot snapshot"):
         org_state(fake).take()
+
+
+def test_restore_runs_after_the_run_spent_its_budget() -> None:
+    state = start()
+    org = org_state(platform(state))
+    snapshot = org.take()
+    state["/api/v1/settings/timezone"] = {"value": "changed"}
+    org.client.policy.max_requests = org.client.policy.sent
+    org.restore(snapshot)
+    assert state["/api/v1/settings/timezone"] == {"value": "before"}
