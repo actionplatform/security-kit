@@ -198,6 +198,8 @@ class Client:
             self._sleep(self._retry_after(response))
 
         status = response.status_code if response is not None else None
+        if method.upper() == "POST" and status is not None and 200 <= status < 300 and response is not None:
+            self._note_created(response)
         text = response.text if response is not None else (error or "")
         reply_headers = response.headers if response is not None else httpx.Headers()
         exchange = Exchange(
@@ -213,6 +215,14 @@ class Client:
             elapsed_ms=elapsed,
         )
         return Reply(status or 0, reply_headers, text, exchange)
+
+    def _note_created(self, response: httpx.Response) -> None:
+        try:
+            body = response.json()
+        except ValueError:
+            return
+        if isinstance(body, dict) and isinstance(body.get("id"), str):
+            self.policy.created.add(body["id"])
 
     def _retry_after(self, response: httpx.Response | None) -> float:
         if response is None:

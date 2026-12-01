@@ -25,10 +25,11 @@ ORG_WRITES: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
         frozenset({"POST"}),
         re.compile(
             r"^/api/v1/(freezes|ci-hosts|hosts|teams|import|identity/token|instance/test-email|oauth/github/start)$"
+            r"|^/api/auth/(github|google)/start$"
         ),
     ),
     (frozenset({"POST"}), re.compile(r"^/api/auth/(sign-up|members)$")),
-    (frozenset({"TRACE"}), re.compile(r"^/api/health$")),
+    (frozenset({"TRACE"}), re.compile(r"^/(api/health)?$")),
 )
 RESTORE_DELETES = re.compile(r"^/api/v1/(freezes|ci-hosts|teams|invitations|members)/([^/]+)$")
 SANDBOX_TEAM_ROLE = re.compile(r"^/api/v1/teams/([^/]+)/members/[^/]+$")
@@ -82,6 +83,7 @@ class RequestPolicy:
     invite_email: str | None = None
     restorable: set[str] = field(default_factory=set)
     sandbox_freezes: set[str] = field(default_factory=set)
+    created: set[str] = field(default_factory=set)
     foreign: set[str] = field(default_factory=set)
     sent: int = 0
 
@@ -190,7 +192,7 @@ class RequestPolicy:
         if not self.org_writes:
             return False
         restoring = RESTORE_DELETES.match(path)
-        if method == "DELETE" and restoring and restoring.group(2) in self.restorable:
+        if method == "DELETE" and restoring and restoring.group(2) in self.restorable | self.created:
             return True
         if method == "PATCH" and path == "/api/v1/organization":
             if isinstance(body, dict) and set(body) <= {"name"}:
