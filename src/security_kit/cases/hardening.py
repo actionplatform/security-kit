@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from security_kit.core.http import ANONYMOUS, Reply
 from security_kit.core.models import CaseMeta, Category, Outcome, SecClass, Severity
+from security_kit.core.scope import ABSENT, OutOfScope
 from security_kit.fixtures.context import Context, case
 from security_kit.fixtures.model import Role
-from security_kit.fixtures.probe import failed, passed, skipped
+from security_kit.fixtures.probe import failed, passed
 
 EVIL = "https://evil.seckit.invalid"
 PAGES = ("/", "/sign-in")
@@ -240,18 +241,24 @@ def trace(ctx: Context) -> Outcome:
 )
 def api_errors_json(ctx: Context) -> Outcome:
     replies = [
-        ctx.client.request("GET", "/api/v1/projects/%3Cseckit%3E", ctx.who(Role.owner), headers=ctx.org_headers()),
         ctx.client.request(
-            "PUT",
-            "/api/v1/settings/timezone",
-            ctx.who(Role.owner),
-            headers=ctx.org_headers(),
-            json_body={"timezone": ["x"]},
-        ),
+            "GET", f"/api/v1/projects/{ABSENT}%3Cseckit%3E", ctx.who(Role.owner), headers=ctx.org_headers()
+        )
     ]
+    notes: list[str] = []
+    try:
+        replies.append(
+            ctx.client.request(
+                "PUT",
+                "/api/v1/settings/timezone",
+                ctx.who(Role.owner),
+                headers=ctx.org_headers(),
+                json_body={"timezone": ["x"]},
+            )
+        )
+    except OutOfScope as e:
+        notes.append(f"422 probe not sent: {e}")
     html = [r for r in replies if "html" in r.headers.get("content-type", "")]
     if html:
-        return failed("an API error answered HTML", html)
-    if not replies:
-        return skipped("nothing sent")
-    return passed("errors are JSON", replies)
+        return failed("an API error answered HTML", html, notes)
+    return passed("errors are JSON", replies, notes)
