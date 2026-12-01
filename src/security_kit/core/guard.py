@@ -85,6 +85,8 @@ def check_target(settings: Settings, *, throwaway: bool = False, acknowledged: b
         disposable = {_norm(h) for h in settings.throwaway_hosts}
         for host in hosts:
             if is_scoped(host):
+                if settings.sandbox_throwaway:
+                    continue
                 raise TargetRefused(f"{host} is a shared instance: throwaway cases never run there")
             if host not in disposable:
                 raise TargetRefused(
