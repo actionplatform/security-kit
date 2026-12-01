@@ -137,6 +137,55 @@ class TestCli:
         assert cli.main(["teardown", "--i-understand-this-writes"]) == 0
 
 
+def test_sandbox_fixtures_stay_in_the_sandbox() -> None:
+    fake = FakePlatform()
+    sent: list[tuple[str, str, object]] = []
+
+    def record(status: int, body: object = None):
+        return lambda c: sent.append((c.method, c.path, c.body)) or static(status, body)(c)
+
+    state = {"freezes": []}
+    fake.on("GET", r"^/api/v1/projects$", static(200, [{"id": "sbx", "name": "pentest-sandbox"}]))
+    fake.on("GET", r"^/api/v1/projects/sbx/apps$", static(200, [{"id": "app-1"}]))
+    fake.on("POST", r"^/api/v1/projects/sbx/apps$", record(201, {"id": "app-2"}))
+    fake.on("GET", r"^/api/v1/projects/sbx/apps/app-1/scopes$", static(200, []))
+    fake.on("POST", r"^/api/v1/projects/sbx/apps/app-1/scopes$", record(201, {}))
+    fake.on("PUT", r"^/api/v1/approval-policies$", record(200, {}))
+    fake.on("DELETE", r"^/api/v1/approval-policies$", record(204))
+    fake.on("GET", r"^/api/v1/settings/timezone$", static(200, {"timezone": "UTC"}))
+    fake.on("GET", r"^/api/v1/freezes$", lambda c: static(200, state["freezes"])(c))
+    fake.on("POST", r"^/api/v1/freezes$", record(201, {"id": "frz"}))
+    fake.on("DELETE", r"^/api/v1/freezes/frz$", record(204))
+    fake.on("DELETE", r"^/api/v1/projects/sbx$", record(204))
+    settings = provisioned(fake).model_copy(
+        update={
+            "org_scope": "org-a",
+            "sandbox_fixtures": True,
+            "fixture_repo_url": "https://example.test/a.git",
+            "fixture_repo_url_2": "https://example.test/b.git",
+        }
+    )
+    client = Client(settings, Redactor(), transport=httpx.MockTransport(fake), sleep=lambda _: None)
+    provisioner = Provisioner(client, Accounts(client, settings), settings)
+    done = provisioner.setup()
+    assert not done.problems, done.problems
+    methods = [(m, p) for m, p, _ in sent]
+    assert ("POST", "/api/v1/projects/sbx/apps") in methods
+    assert methods.count(("POST", "/api/v1/projects/sbx/apps/app-1/scopes")) == 2
+    freeze = next(b for m, p, b in sent if p == "/api/v1/freezes")
+    assert isinstance(freeze, dict)
+    assert freeze["project_id"] == "sbx"
+    assert freeze["app_ids"] == ["app-1"]
+    state["freezes"] = [{"id": "frz", "project_id": "sbx"}, {"id": "other", "project_id": "elsewhere"}]
+    sent.clear()
+    assert not provisioner.teardown().problems
+    assert [(m, p) for m, p, _ in sent] == [
+        ("DELETE", "/api/v1/freezes/frz"),
+        ("DELETE", "/api/v1/approval-policies"),
+        ("DELETE", "/api/v1/projects/sbx"),
+    ]
+
+
 def test_provisioner_needs_an_organization(tmp_path: Path) -> None:
     fake = FakePlatform()
     settings = base_settings()
