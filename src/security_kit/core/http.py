@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Literal
+from urllib.parse import urlsplit
 
 import httpx
 from pydantic import JsonValue
@@ -14,7 +15,7 @@ from pydantic import JsonValue
 from security_kit.core.guard import check_url, scoped_target
 from security_kit.core.models import Exchange
 from security_kit.core.redact import Redactor
-from security_kit.core.scope import RequestPolicy
+from security_kit.core.scope import RequestPolicy, body_of
 from security_kit.core.settings import Settings
 
 BODY_EXCERPT = 600
@@ -154,10 +155,14 @@ class Client:
     ) -> Reply:
         url = self.url(path, base)
         check_url(url, self.settings)
-        if base == "api":
-            self.policy.check(
-                method, "/" + path.lstrip("/"), json_body, {**who.headers, **(headers or {})}, params, cross_tenant
-            )
+        self.policy.check(
+            method,
+            urlsplit(url).path + (f"?{urlsplit(url).query}" if urlsplit(url).query else ""),
+            body_of(json_body, content),
+            {**who.headers, **(headers or {})},
+            params,
+            cross_tenant,
+        )
         merged = {**who.headers, **(headers or {})}
         attempts = 1 + (self.settings.max_retries if retry else 0)
         response: httpx.Response | None = None
@@ -201,7 +206,7 @@ class Client:
             response_headers={
                 k: self.redactor.header(k, v) for k, v in reply_headers.multi_items() if k.lower() in EVIDENCE_HEADERS
             },
-            body=self.redactor(text[:BODY_EXCERPT]),
+            body=self.redactor(text)[:BODY_EXCERPT],
             elapsed_ms=elapsed,
         )
         return Reply(status or 0, reply_headers, text, exchange)

@@ -36,8 +36,14 @@ def is_denied(host: str, settings: Settings) -> bool:
     return _covers(host, (*NEVER, *settings.denied_hosts))
 
 
+def scope_of(host: str) -> frozenset[str] | None:
+    """The organizations a shared instance (or any subdomain of it) admits; None for a host that is not shared."""
+    host = _norm(host)
+    return next((orgs for shared, orgs in SCOPED.items() if _covers(host, (shared,))), None)
+
+
 def is_scoped(host: str) -> bool:
-    return _norm(host) in SCOPED
+    return scope_of(host) is not None
 
 
 def check_host(host: str, settings: Settings) -> None:
@@ -46,7 +52,8 @@ def check_host(host: str, settings: Settings) -> None:
         raise TargetRefused(f"{host} is denied: the kit never runs there")
     if host not in {_norm(h) for h in settings.allowed_hosts}:
         raise TargetRefused(f"{host} is not in KIT_ALLOWED_HOSTS")
-    if is_scoped(host) and settings.org_scope not in SCOPED[host]:
+    admitted = scope_of(host)
+    if admitted is not None and settings.org_scope not in admitted:
         raise TargetRefused(
             f"{host} is a shared instance: KIT_ORG_SCOPE must name the one organization the kit may use there"
         )
@@ -87,4 +94,5 @@ def check_target(settings: Settings, *, throwaway: bool = False, acknowledged: b
 
 
 def scoped_target(settings: Settings) -> bool:
-    return is_scoped(host_of(str(settings.api_url)))
+    urls = [settings.api_url, settings.web_url]
+    return any(is_scoped(host_of(str(u))) for u in urls if u is not None)

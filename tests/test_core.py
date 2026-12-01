@@ -154,18 +154,41 @@ class TestPolicy:
     def test_never_ships_anywhere(self) -> None:
         policy = RequestPolicy(max_requests=10)
         policy.check("POST", "/api/v1/projects/p/apps/a/deploy", {"dry_run": True}, {}, None, False)
-        policy.check("POST", "/api/v1/projects/p/apps/a/release", {"dry_run": "seckit"}, {}, None, False)
+        policy.check("POST", "/api/v1/projects/p/apps/a/release", {"dry_run": True, "level": "x"}, {}, None, False)
         for path, body in (
             ("/deploy", {}),
-            ("/deploy", {"dry_run": False}),
-            ("/release", {"dry_run": False}),
-            ("/merge", {"dry_run": False}),
+            ("/deploy/", {"dry_run": False}),
+            ("/release", {"dry_run": "seckit"}),
+            ("/release", None),
+            ("/merge", {"number": 1}),
+            ("/sync-develop", {"dry_run": False}),
         ):
             with pytest.raises(OutOfScope):
                 policy.check("POST", f"/api/v1/projects/p/apps/a{path}", body, {}, None, False)
+        with pytest.raises(OutOfScope):
+            policy.check("POST", "/api/v1/projects/p/apps/a/deploy?dry_run=false", {"dry_run": True}, {}, None, False)
         with pytest.raises(OutOfScope, match="throwaway"):
             policy.check("POST", "/api/v1/approvals/real/approve", {}, {}, None, False)
+        with pytest.raises(OutOfScope, match="throwaway"):
+            policy.check("POST", "/api/v1/approvals/real-seckit-absent-x/approve", {}, {}, None, False)
         policy.check("POST", "/api/v1/approvals/seckit-absent-x/approve", {}, {}, None, False)
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/api/v1/projects/sandbox/../other/apps",
+            "/api/v1/projects/sandbox/%2e%2e/other",
+            "/api/v1/projects/sandbox%2fother",
+            "/api/v1/projects/./sandbox",
+        ],
+    )
+    def test_dot_segments_are_never_sent(self, path: str) -> None:
+        with pytest.raises(OutOfScope, match="dot segments"):
+            self.scoped().check("GET", path, None, {}, None, False)
+
+    def test_absent_must_be_a_whole_segment(self) -> None:
+        with pytest.raises(OutOfScope):
+            self.scoped().check("DELETE", "/api/v1/teams/real-team?x=seckit-absent-1", None, {}, None, False)
 
     def test_budget(self) -> None:
         policy = RequestPolicy(max_requests=2)
@@ -173,6 +196,37 @@ class TestPolicy:
         policy.charge()
         with pytest.raises(BudgetExhausted):
             policy.charge()
+
+
+class TestClientPolicy:
+    def scoped_client(self) -> tuple[Client, list[httpx.Request]]:
+        sent: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            sent.append(request)
+            return httpx.Response(200, json={})
+
+        settings = cloud_settings(web_url=f"https://{CLOUD}")
+        client = Client(settings, Redactor(), transport=httpx.MockTransport(handler), sleep=lambda _: None)
+        client.policy.sandbox_projects.add("sandbox")
+        return client, sent
+
+    def test_web_writes_follow_the_policy(self) -> None:
+        client, sent = self.scoped_client()
+        with pytest.raises(OutOfScope):
+            client.request("PUT", "/api/v1/settings/timezone", base="web", json_body={})
+        assert sent == []
+
+    def test_content_bytes_are_checked(self) -> None:
+        client, sent = self.scoped_client()
+        with pytest.raises(OutOfScope):
+            client.request("POST", "/api/v1/projects/sandbox/apps/x/deploy", content=b'{"dry_run": false}')
+        assert sent == []
+
+    def test_subdomain_of_a_shared_instance_is_scoped(self) -> None:
+        host = f"api.{CLOUD}"
+        with pytest.raises(TargetRefused, match="shared instance"):
+            check_target(base_settings(api_url=f"https://{host}", allowed_hosts=[host], web_url=None))
 
 
 class TestRedact:

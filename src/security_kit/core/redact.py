@@ -34,7 +34,7 @@ SHAPES: dict[str, re.Pattern[str]] = {
 }
 
 KEYED = re.compile(
-    r"(?i)(\"(?:password|secret|client_secret|token|private_key|webhook_secret|api_key|key)\"\s*:\s*\")([^\"]{4,})(\")"
+    r"(?i)(\"[a-z_]*(?:password|secret|token|cookie|private_key|api_key)[a-z_]*\"\s*:\s*\")([^\"]{4,})(\")"
 )
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -9,12 +10,14 @@ from urllib.parse import parse_qsl
 
 from pydantic import JsonValue
 
-ABSENT = "seckit-absent"
+ABSENT = "seckit-absent-"
 READS = frozenset({"GET", "HEAD", "OPTIONS"})
-SHIPPING = re.compile(r"/(deploy|release|merge|sync-develop)$")
-DECIDING = re.compile(r"/(approvals/[^/]+/(approve|reject)|deployments/[^/]+/(promote|resume|pause|abort))$")
-PROJECT_PATH = re.compile(r"^/api/v1/projects/([^/?]+)")
-APP_PATH = re.compile(r"^/api/(?:v1/)?apps/([^/?]+)")
+SHIPPING = re.compile(r"/(deploy|release|merge|sync-develop|rollback)$")
+DECIDING = re.compile(r"/(approvals/([^/]+)/(approve|reject)|deployments/([^/]+)/(promote|resume|pause|abort))$")
+PROJECT_PATH = re.compile(r"^/api/v1/projects/([^/]+)")
+SANDBOX_APP = re.compile(r"^/api/v1/projects/[^/]+/apps/([^/]+)")
+APP_PATH = re.compile(r"^/api/(?:v1/)?apps/([^/]+)")
+UNSAFE_PATH = re.compile(r"(^|/)\.{1,2}(/|$)|%2e|%2f|%5c|\\", re.IGNORECASE)
 SCOPED_WRITES = frozenset(
     {
         "/api/auth/sign-in",
@@ -31,6 +34,20 @@ class OutOfScope(RuntimeError):
 
 class BudgetExhausted(RuntimeError):
     """The run reached its request cap; nothing more is sent."""
+
+
+def is_absent(segment: str) -> bool:
+    return segment.startswith(ABSENT)
+
+
+def body_of(json_body: JsonValue, content: bytes | None) -> JsonValue:
+    if json_body is not None or content is None:
+        return json_body
+    try:
+        parsed: JsonValue = json.loads(content)
+    except ValueError:
+        return None
+    return parsed
 
 
 @dataclass
@@ -62,8 +79,11 @@ class RequestPolicy:
     ) -> None:
         method = method.upper()
         path, _, query = path.partition("?")
+        if UNSAFE_PATH.search(path):
+            raise OutOfScope(f"{path}: dot segments and encoded separators are never sent in a path")
+        path = path.rstrip("/") or "/"
         params = {**dict(parse_qsl(query)), **(params or {})}
-        self._never_ships(method, path, body)
+        self._never_ships(method, path, body, params)
         if cross_tenant and method not in READS:
             raise OutOfScope("cross-tenant probes only read")
         if not self.scoped:
@@ -75,14 +95,15 @@ class RequestPolicy:
         else:
             self._writes(method, path, body, params)
 
-    def _never_ships(self, method: str, path: str, body: JsonValue) -> None:
+    def _never_ships(self, method: str, path: str, body: JsonValue, params: Mapping[str, str]) -> None:
         if method in READS:
             return
         if SHIPPING.search(path):
             dry = body.get("dry_run") if isinstance(body, dict) else None
-            if dry is False or (path.endswith("/deploy") and dry is not True):
-                raise OutOfScope(f"{path}: the kit only sends dry runs or bodies that must be refused")
-        if DECIDING.search(path) and ABSENT not in path and not self.throwaway:
+            if dry is not True or params.get("dry_run") not in (None, "true"):
+                raise OutOfScope(f"{path}: the kit only sends dry runs")
+        decided = DECIDING.search(path)
+        if decided and not self.throwaway and not is_absent(decided.group(2) or decided.group(4) or ""):
             raise OutOfScope(f"{path}: deciding or steering a real request is throwaway-only")
 
     def _organization(self, headers: Mapping[str, str], cross_tenant: bool) -> None:
@@ -99,7 +120,7 @@ class RequestPolicy:
         if cross_tenant:
             return
         found = PROJECT_PATH.match(path)
-        if found and found.group(1) not in self.sandbox_projects and ABSENT not in found.group(1):
+        if found and found.group(1) not in self.sandbox_projects and not is_absent(found.group(1)):
             raise OutOfScope(f"project {found.group(1)} is not the sandbox")
 
     def _writes(self, method: str, path: str, body: JsonValue, params: Mapping[str, str]) -> None:
@@ -113,13 +134,15 @@ class RequestPolicy:
         if creating and isinstance(body, dict) and body.get("name") == self.sandbox_name:
             return
         project = PROJECT_PATH.match(path)
-        if project and project.group(1) in self.sandbox_projects:
-            app = re.match(r"^/api/v1/projects/[^/]+/apps/([^/?]+)", path)
-            if app is None or app.group(1) in self.sandbox_apps or ABSENT in app.group(1):
-                return
+        if project:
+            if project.group(1) in self.sandbox_projects:
+                app = SANDBOX_APP.match(path)
+                if app is None or app.group(1) in self.sandbox_apps or is_absent(app.group(1)):
+                    return
+            raise OutOfScope(f"{method} {path} is outside the sandbox project")
         app_path = APP_PATH.match(path)
         if app_path and app_path.group(1) in self.sandbox_apps:
             return
-        if ABSENT in path and not project:
+        if any(is_absent(segment) for segment in path.split("/")):
             return
         raise OutOfScope(f"{method} {path} is outside the sandbox project")
