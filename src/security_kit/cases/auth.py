@@ -61,19 +61,20 @@ def _sign_in(ctx: Context, email: str, password: str) -> Reply:
         "ANONYMOUS",
         "every API route refuses an anonymous caller",
         Severity.critical,
-        "/api/v1 listings and the legacy /api/apps answer 401 without credentials",
+        "/api/v1 listings and the legacy /api/apps answer 401 without credentials, or 404 where the route is not served",
         ("WSTG-ATHN-04", "OWASP API2:2023 Broken Authentication"),
         regressions=("action-platform#1492",),
     )
 )
 def anonymous(ctx: Context) -> Outcome:
     replies = [ctx.client.request("GET", p, ANONYMOUS) for p in ANONYMOUS_PATHS]
-    open_ = [r for r in replies if r.status not in (401, 403)]
+    open_ = [r for r in replies if r.status not in (401, 403, 404)]
     if open_:
         return failed(
             "answered without credentials: " + ", ".join(f"{r.exchange.url} {r.status}" for r in open_), open_
         )
-    return passed("all refused", replies)
+    unserved = [r.exchange.url for r in replies if r.status == 404]
+    return passed("all refused" + (f"; not served: {', '.join(unserved)}" if unserved else ""), replies)
 
 
 @case(
