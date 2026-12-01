@@ -105,8 +105,10 @@ def test_restore_cancels_the_invitation_sent_to_the_invite_address() -> None:
 def test_client_records_ids_a_post_created() -> None:
     fake = FakePlatform()
     fake.on("POST", "^/api/v1/ci-hosts$", static(201, {"id": "host-9"}))
-    fake.on("POST", "^/api/v1/teams$", static(403, {"id": "not-created"}))
+    fake.on("POST", "^/api/v1/teams$", static(200, {"id": "existing-team"}))
+    fake.on("POST", "^/api/auth/sign-in$", static(201, {"id": "owner-user"}))
+    fake.on("POST", "^/api/v1/teams/t/members$", static(201, {"id": "some-user"}))
     org = org_state(fake)
-    org.client.request("POST", "/api/v1/ci-hosts", OWNER, json_body={})
-    org.client.request("POST", "/api/v1/teams", OWNER, json_body={})
-    assert org.client.policy.created == {"host-9"}
+    for path in ("/api/v1/ci-hosts", "/api/v1/teams", "/api/auth/sign-in", "/api/v1/teams/t/members"):
+        org.client.request("POST", path, OWNER, json_body={})
+    assert org.client.policy.created == {("ci-hosts", "host-9")}

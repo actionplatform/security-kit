@@ -189,10 +189,11 @@ class TestPolicy:
         policy.org_writes = True
         with pytest.raises(OutOfScope):
             policy.check("DELETE", "/api/v1/ci-hosts/host-1", None, {}, None, False)
-        policy.created.add("host-1")
+        policy.created.add(("ci-hosts", "host-1"))
         policy.check("DELETE", "/api/v1/ci-hosts/host-1", None, {}, None, False)
-        with pytest.raises(OutOfScope):
-            policy.check("DELETE", "/api/v1/projects/host-1", None, {}, None, False)
+        for path in ("/api/v1/projects/host-1", "/api/v1/teams/host-1", "/api/v1/members/host-1"):
+            with pytest.raises(OutOfScope):
+                policy.check("DELETE", path, None, {}, None, False)
         policy.check("TRACE", "/", None, {}, None, False)
         policy.check("POST", "/api/auth/google/start", {}, {}, None, False)
 
