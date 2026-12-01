@@ -59,6 +59,16 @@ def test_anonymous_accepts_404_only_on_the_legacy_route(build: Build) -> None:
         (static(409, {"detail": "main is protected"}), None, Status.passed),
         (static(202, {"job": "job-push"}), static(200, {"status": "queued"}), Status.skipped),
         (static(202, {"job": "job-push"}), static(200, {"status": "failed", "error": "bad bundle"}), Status.skipped),
+        (
+            static(202, {"job": "job-push"}),
+            static(200, {"status": "failed", "error": "unprotected worker crashed"}),
+            Status.skipped,
+        ),
+        (
+            static(202, {"job": "job-push"}),
+            static(200, {"status": "failed", "error": "'main' is a protected branch"}),
+            Status.passed,
+        ),
         (static(200, {}), None, Status.failed),
     ],
 )
@@ -69,3 +79,13 @@ def test_push_protected_follows_the_job(push, job, expected, build: Build) -> No
         fake.on("GET", r"^/api/v1/jobs/job-push$", job)
     outcome = registry.get("WS-PUSH-PROTECTED").run(build(fake))
     assert outcome.status is expected, outcome.detail
+
+
+def test_push_protected_stops_polling_after_five_reads(build: Build) -> None:
+    fake = FakePlatform()
+    fake.on("POST", r"^/api/v1/projects/proj-a/apps/app-a/push$", static(202, {"job": "job-push"}))
+    fake.on("GET", r"^/api/v1/jobs/job-push$", static(200, {"status": "running"}))
+    outcome = registry.get("WS-PUSH-PROTECTED").run(build(fake))
+    assert outcome.status is Status.skipped, outcome.detail
+    polls = [e for e in outcome.evidence if e.url.endswith("/api/v1/jobs/job-push")]
+    assert len(polls) == 5 * 3
