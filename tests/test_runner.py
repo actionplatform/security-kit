@@ -166,6 +166,9 @@ class TestJudgement:
         assert judge_allowed(self.reply(400))
         assert not judge_allowed(self.reply(502))
         assert not judge_allowed(self.reply(200, text="<html></html>"))
+        assert judge_allowed(self.reply(204, text=""))
+        assert judge_allowed(self.reply(200, [{"id": "x"}]))
+        assert not judge_allowed(self.reply(200, text=""))
 
     def test_judge_all_never_passes_unclear_answers(self) -> None:
         assert judge_all([("a", self.reply(404), True)]).status is Status.passed
