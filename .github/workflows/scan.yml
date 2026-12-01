@@ -1,0 +1,70 @@
+name: scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "GitHub environment holding the KIT_* settings (dev, staging or playground)"
+        required: true
+        type: choice
+        options: [dev, staging, playground]
+      category:
+        description: "Only this category (empty: every default case)"
+        required: false
+        default: ""
+      fail_on:
+        description: "Fail the job at or above this severity"
+        required: false
+        default: high
+        type: choice
+        options: [critical, high, medium, low, info]
+      dry_run:
+        description: "Print the plan only; send nothing"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scan-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}
+    timeout-minutes: 30
+    env:
+      KIT_API_URL: ${{ vars.KIT_API_URL }}
+      KIT_WEB_URL: ${{ vars.KIT_WEB_URL }}
+      KIT_ENVIRONMENT: ${{ vars.KIT_ENVIRONMENT }}
+      KIT_ALLOWED_HOSTS: ${{ vars.KIT_ALLOWED_HOSTS }}
+      KIT_ORG_SCOPE: ${{ vars.KIT_ORG_SCOPE }}
+      KIT_SANDBOX_TEAM: ${{ vars.KIT_SANDBOX_TEAM }}
+      KIT_MAX_REQUESTS: ${{ vars.KIT_MAX_REQUESTS }}
+      KIT_IDS_B: ${{ vars.KIT_IDS_B }}
+      KIT_ORG_A: ${{ secrets.KIT_ORG_A }}
+      KIT_TOKENS: ${{ secrets.KIT_TOKENS }}
+      KIT_LOCKOUT_ACCOUNT: ${{ secrets.KIT_LOCKOUT_ACCOUNT }}
+      KIT_CANARIES: ${{ secrets.KIT_CANARIES }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pipx install poetry==2.4.1
+      - run: poetry install --no-interaction --only main
+      - name: plan
+        run: poetry run seckit run --dry-run ${{ inputs.category && format('--category {0}', inputs.category) || '' }}
+      - name: run
+        if: ${{ !inputs.dry_run }}
+        run: poetry run seckit run --fail-on ${{ inputs.fail_on }} --baseline baseline.toml ${{ inputs.category && format('--category {0}', inputs.category) || '' }}
+      - name: report
+        if: ${{ always() && !inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: seckit-report-${{ inputs.target }}-${{ github.run_id }}
+          path: reports/
+          retention-days: 14
