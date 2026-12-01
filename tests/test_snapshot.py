@@ -90,3 +90,13 @@ def test_restore_runs_after_the_run_spent_its_budget() -> None:
     org.client.policy.max_requests = org.client.policy.sent
     org.restore(snapshot)
     assert state["/api/v1/settings/timezone"] == {"value": "before"}
+
+
+def test_restore_cancels_the_invitation_sent_to_the_invite_address() -> None:
+    state = start()
+    org = org_state(platform(state))
+    org.invite_email = "kit@example.test"
+    snapshot = org.take()
+    state["/api/v1/invitations"] = [{"id": "inv-new", "email": "kit@example.test"}]
+    org.restore(snapshot)
+    assert state["/api/v1/invitations"] == []
