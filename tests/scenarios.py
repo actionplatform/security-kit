@@ -604,6 +604,8 @@ def _u_surface(fake: FakePlatform, vulnerable: bool) -> None:
 def _a_anonymous(fake: FakePlatform, vulnerable: bool) -> None:
     if vulnerable:
         fake.on("GET", r"^/api/v1/projects$", static(200, []))
+    else:
+        fake.on("GET", r"^/api/apps$", static(404, text="<html>not found</html>"))
 
 
 @scenario("AUTH-LEGACY-SESSION")
