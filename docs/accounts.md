@@ -58,6 +58,8 @@ Each role's main token: every scope the role can grant (`action-platform login` 
 
 A `*_PROJECT` or `*_APP` token can only be minted once `seckit setup` has created the sandbox project (and its app, from `KIT_FIXTURE_REPO_URL`).
 
+App ids are the ids `GET /api/v1/projects` lists under each project's `apps`, not the registry ids; a pinned `KIT_IDS_A` app must use them.
+
 ## Other organization (read-only, pinned)
 
 Cross-tenant cases only read another organization's ids and expect 403 or 404. No account there is needed. Pin the ids in `KIT_IDS_B` (JSON): `organization`, `project`, `app`, `team`, `job`, `approval`. Leave out what you do not want probed; the case skips.

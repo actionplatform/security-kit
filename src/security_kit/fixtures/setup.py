@@ -13,6 +13,7 @@ from security_kit.core.settings import Settings
 from security_kit.fixtures.accounts import Accounts, Unavailable
 from security_kit.fixtures.data import rows, text
 from security_kit.fixtures.model import Role
+from security_kit.fixtures.world import app_ids
 
 SCOPES = (("seckit-test", "test"), ("seckit-prod", "high"))
 FREEZE = "seckit-freeze"
@@ -75,7 +76,7 @@ class Provisioner:
             return self.done
         self.client.policy.sandbox_projects.add(project)
         wanted = [u for u in (self.settings.fixture_repo_url, self.settings.fixture_repo_url_2) if u]
-        apps = self._apps(project)
+        apps = self._apps(project) if wanted else []
         for url in wanted[len(apps) :]:
             self._call("POST", f"/api/v1/projects/{project}/apps", {"url": url})
         if self.settings.sandbox_fixtures:
@@ -83,10 +84,15 @@ class Provisioner:
         return self.done
 
     def _apps(self, project: str) -> list[str]:
-        listing = self.client.request(
-            "GET", f"/api/v1/projects/{project}/apps", self.accounts.who(Role.owner), headers=self._headers()
-        ).json()
-        found = [i for a in rows(listing) if (i := text(a, "id"))]
+        listing = rows(
+            self.client.request(
+                "GET", "/api/v1/projects", self.accounts.who(Role.owner), headers=self._headers()
+            ).json()
+        )
+        row = next((p for p in listing if text(p, "id") == project), {})
+        if "apps" not in row:
+            raise Unavailable("the project listing carries no apps: cannot tell which fixture apps exist")
+        found = app_ids(row)
         self.client.policy.sandbox_apps.update(found)
         return found
 
