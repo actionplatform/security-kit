@@ -270,7 +270,7 @@ class FakePlatform:
         if path == "/api/v1/projects":
             return respond(
                 200,
-                [{"id": "proj-a", "name": SANDBOX}]
+                [{"id": "proj-a", "name": SANDBOX, "apps": [{"id": "app-a"}, {"id": "app-a2"}]}]
                 + ([{"id": "proj-other", "name": "playground"}] if role in (Role.owner, Role.admin) else []),
             )
         if path == "/api/v1/projects/proj-a/apps":

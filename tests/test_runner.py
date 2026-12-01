@@ -20,6 +20,7 @@ from security_kit.fixtures.accounts import Accounts, Unavailable
 from security_kit.fixtures.context import Context
 from security_kit.fixtures.probe import Verdict, judge_all, judge_allowed, judge_denied
 from security_kit.fixtures.setup import Provisioner
+from security_kit.fixtures.world import app_ids
 from security_kit.runner import cli
 from security_kit.runner.engine import run_all, run_one
 from tests.conftest import Build, base_settings, provisioned
@@ -245,7 +246,5 @@ def test_sinkhole_records_and_reports() -> None:
 
 
 def test_app_ids_come_from_the_project_listing() -> None:
-    from security_kit.fixtures.world import app_ids
-
     assert app_ids({"apps": [{"id": "uuid-1", "registry_id": "reg-1"}, {"name": "no id"}]}) == ["uuid-1"]
     assert app_ids({}) == []
