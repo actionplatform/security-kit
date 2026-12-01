@@ -74,6 +74,9 @@ def discover_a(client: Client, who: Identity, settings: Settings, org: str | Non
         listing = rows(
             client.request("GET", "/api/v1/approvals", who, headers=headers, params={"project": found.project}).json()
         )
+        client.policy.sandbox_approvals.update(
+            i for r in listing if text(r, "project", "id") in (None, found.project) and (i := text(r, "id"))
+        )
         found.approval = _first(listing)
     if found.app and found.deployment is None:
         found.deployment = _first(
