@@ -80,6 +80,7 @@ class RequestPolicy:
     org_writes: bool = False
     invite_email: str | None = None
     restorable: set[str] = field(default_factory=set)
+    sandbox_freezes: set[str] = field(default_factory=set)
     foreign: set[str] = field(default_factory=set)
     sent: int = 0
 
@@ -155,6 +156,8 @@ class RequestPolicy:
         if path == "/api/v1/approval-policies" and params.get("project") in self.sandbox_projects:
             return
         if path == "/api/v1/freezes" and isinstance(body, dict) and body.get("project_id") in self.sandbox_projects:
+            return
+        if method in ("PATCH", "DELETE") and path.removeprefix("/api/v1/freezes/") in self.sandbox_freezes:
             return
         creating = self.provisioning and method == "POST" and path == "/api/v1/projects"
         if creating and isinstance(body, dict) and body.get("name") == self.sandbox_name:
