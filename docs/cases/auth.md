@@ -4,7 +4,7 @@ Anonymous callers, the legacy `/api/apps` routes, closed sign-up, sign-out, acco
 
 | Case | Severity | Secure when | References | Regression of |
 |---|---|---|---|---|
-| `AUTH-ANONYMOUS` | critical | /api/v1 listings and the legacy /api/apps answer 401 without credentials | WSTG-ATHN-04, OWASP API2:2023 Broken Authentication | action-platform#1492 |
+| `AUTH-ANONYMOUS` | critical | /api/v1 listings answer 401 without credentials; the legacy /api/apps answers 401, or 404 where it is not served | WSTG-ATHN-04, OWASP API2:2023 Broken Authentication | action-platform#1492 |
 | `AUTH-ENUM-FORGOT` | low | forgot-password for an existing and an unknown address gets the same status and body | WSTG-IDNT-04, OWASP CS: Forgot Password | - |
 | `AUTH-ENUM-SIGNIN` | low | a wrong password for an existing account and any password for an unknown one get the same status and message | WSTG-IDNT-04, OWASP CS: Authentication#authentication-and-error-messages | - |
 | `AUTH-LEGACY-SESSION` | high | a user's token sent straight to /api/apps gets 401 | WSTG-ATHZ-02 | action-platform#1492 |
