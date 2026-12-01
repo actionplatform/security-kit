@@ -21,19 +21,18 @@ UNSAFE_PATH = re.compile(r"(^|/)\.{1,2}(/|$)|%2e|%2f|%5c|\\", re.IGNORECASE)
 ORG_WRITES: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (frozenset({"PUT"}), re.compile(r"^/api/v1/settings/(timezone|git-author|protection|back-merge|change-flow)$")),
     (frozenset({"PUT"}), re.compile(r"^/api/v1/approval-policies$")),
-    (frozenset({"PATCH"}), re.compile(r"^/api/v1/organization$")),
     (
         frozenset({"POST"}),
         re.compile(
             r"^/api/v1/(freezes|ci-hosts|hosts|teams|import|identity/token|instance/test-email|oauth/github/start)$"
         ),
     ),
-    (frozenset({"POST"}), re.compile(r"^/api/v1/teams/[^/]+/members$")),
     (frozenset({"POST"}), re.compile(r"^/api/auth/(sign-up|members)$")),
     (frozenset({"TRACE"}), re.compile(r"^/api/health$")),
 )
 RESTORE_DELETES = re.compile(r"^/api/v1/(freezes|ci-hosts|teams|invitations|members)/([^/]+)$")
 SANDBOX_TEAM_ROLE = re.compile(r"^/api/v1/teams/([^/]+)/members/[^/]+$")
+TEAM_MEMBERS = re.compile(r"^/api/v1/teams/([^/]+)/members$")
 SCOPED_WRITES = frozenset(
     {
         "/api/auth/sign-in",
@@ -130,6 +129,8 @@ class RequestPolicy:
         sandboxed = target in self.sandbox_approvals or is_absent(target)
         if decided and self.scoped and decided.group(2) and not sandboxed:
             raise OutOfScope(f"{path}: only an approval request of the sandbox project may be decided")
+        if decided and self.scoped and decided.group(4) and not is_absent(target):
+            raise OutOfScope(f"{path}: steering a real deployment never happens on a shared instance")
 
     def _organization(self, headers: Mapping[str, str], cross_tenant: bool) -> None:
         wanted = {k.lower(): v for k, v in headers.items()}.get("x-organization")
@@ -186,6 +187,15 @@ class RequestPolicy:
         restoring = RESTORE_DELETES.match(path)
         if method == "DELETE" and restoring and restoring.group(2) in self.restorable:
             return True
+        if method == "PATCH" and path == "/api/v1/organization":
+            if isinstance(body, dict) and set(body) <= {"name"}:
+                return True
+            raise OutOfScope("only the organization's name may be written")
+        members = TEAM_MEMBERS.match(path)
+        if method == "POST" and members:
+            if members.group(1) == self.sandbox_team or is_absent(members.group(1)):
+                return True
+            raise OutOfScope("team members are added only to the sandbox team")
         if method == "POST" and path == "/api/v1/invitations":
             email = body.get("email") if isinstance(body, dict) else None
             if self.invite_email and email == self.invite_email:
