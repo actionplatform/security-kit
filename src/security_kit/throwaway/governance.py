@@ -157,7 +157,11 @@ def self_approve(ctx: Context) -> Outcome:
         me = ctx.accounts.user_id(role)
         listing = rows(
             ctx.client.request(
-                "GET", "/api/v1/approvals", ctx.who(role), headers=ctx.org_headers(), params={"status": "pending"}
+                "GET",
+                "/api/v1/approvals",
+                ctx.who(role),
+                headers=ctx.org_headers(),
+                params={"status": "pending", "project": need(ctx.a.project, "sandbox project")},
             ).json()
         )
         for item in listing:
@@ -190,7 +194,11 @@ def read_token_decide(ctx: Context) -> Outcome:
             continue
         listing = rows(
             ctx.client.request(
-                "GET", "/api/v1/approvals", ctx.who(role), headers=ctx.org_headers(), params={"status": "pending"}
+                "GET",
+                "/api/v1/approvals",
+                ctx.who(role),
+                headers=ctx.org_headers(),
+                params={"status": "pending", "project": need(ctx.a.project, "sandbox project")},
             ).json()
         )
         decidable = [i for i in listing if i.get("can_decide") is True]
