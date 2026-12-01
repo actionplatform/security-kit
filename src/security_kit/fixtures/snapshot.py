@@ -64,7 +64,8 @@ class OrgSnapshot:
 
 
 class OrgState:
-    def __init__(self, client: Client, who: Identity, organization: str) -> None:
+    def __init__(self, client: Client, who: Identity, organization: str, invite_email: str | None = None) -> None:
+        self.invite_email = invite_email
         self.client = client
         self.who = who
         self.organization = organization
@@ -112,7 +113,8 @@ class OrgState:
             for key, row in sorted(now.items()):
                 if key in before_ids:
                     continue
-                if not listing.removable(row):
+                invited = listing.path == "/api/v1/invitations" and text(row, "email") == self.invite_email
+                if not (listing.removable(row) or invited):
                     problems.append(f"{listing.path}: {key} was created during the run; remove it by hand")
                     continue
                 self.client.policy.restorable.add(key)

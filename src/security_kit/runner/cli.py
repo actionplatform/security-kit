@@ -146,7 +146,7 @@ def _run(args: argparse.Namespace) -> int:
         version = client.request("GET", "/api/version").json()
         world = discover(client, accounts, settings)
         if settings.org_writes and scoped and world.a.organization:
-            state = OrgState(client, accounts.who(Role.owner), world.a.organization)
+            state = OrgState(client, accounts.who(Role.owner), world.a.organization, settings.invite_email)
             snapshot = state.take()
         ctx = Context(settings, client, accounts, world, redactor)
         results = run_all(ctx, selected, baseline, _progress)
