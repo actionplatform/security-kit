@@ -100,3 +100,13 @@ def test_restore_cancels_the_invitation_sent_to_the_invite_address() -> None:
     state["/api/v1/invitations"] = [{"id": "inv-new", "email": "kit@example.test"}]
     org.restore(snapshot)
     assert state["/api/v1/invitations"] == []
+
+
+def test_client_records_ids_a_post_created() -> None:
+    fake = FakePlatform()
+    fake.on("POST", "^/api/v1/ci-hosts$", static(201, {"id": "host-9"}))
+    fake.on("POST", "^/api/v1/teams$", static(403, {"id": "not-created"}))
+    org = org_state(fake)
+    org.client.request("POST", "/api/v1/ci-hosts", OWNER, json_body={})
+    org.client.request("POST", "/api/v1/teams", OWNER, json_body={})
+    assert org.client.policy.created == {"host-9"}

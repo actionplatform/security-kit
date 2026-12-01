@@ -184,6 +184,18 @@ class TestPolicy:
         policy.restorable.add("probe-team")
         policy.check("DELETE", "/api/v1/teams/probe-team", None, {}, None, False)
 
+    def test_a_record_the_run_created_may_be_deleted(self) -> None:
+        policy = self.scoped()
+        policy.org_writes = True
+        with pytest.raises(OutOfScope):
+            policy.check("DELETE", "/api/v1/ci-hosts/host-1", None, {}, None, False)
+        policy.created.add("host-1")
+        policy.check("DELETE", "/api/v1/ci-hosts/host-1", None, {}, None, False)
+        with pytest.raises(OutOfScope):
+            policy.check("DELETE", "/api/v1/projects/host-1", None, {}, None, False)
+        policy.check("TRACE", "/", None, {}, None, False)
+        policy.check("POST", "/api/auth/google/start", {}, {}, None, False)
+
     def test_deciding_on_a_shared_instance_needs_a_sandbox_request(self) -> None:
         policy = self.scoped()
         policy.throwaway = True
