@@ -46,7 +46,8 @@ def delete_created(path: str) -> Callable[[Context, Reply], None]:
 
 
 def invite_body(ctx: Context) -> JsonValue:
-    return {"email": f"seckit-probe+{secrets.token_hex(4)}@example.invalid", "role": "member", "teams": []}
+    email = ctx.settings.invite_email or f"seckit-probe+{secrets.token_hex(4)}@example.invalid"
+    return {"email": email, "role": "member", "teams": []}
 
 
 def team_body(ctx: Context) -> JsonValue:
