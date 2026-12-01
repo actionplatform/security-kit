@@ -672,7 +672,12 @@ ENTRIES: tuple[Entry, ...] = (
             "POST",
             "/api/v1/ci-hosts",
             Perm.org_manage,
-            lambda c: {"kind": absent("kind"), "base_url": "https://seckit.invalid", "token": "seckit-probe"},
+            lambda c: {
+                "kind": absent("kind"),
+                "name": "seckit-probe",
+                "base_url": "https://seckit.invalid",
+                "token": "seckit-probe",
+            },
             positive=False,
             org_header=True,
             cleanup=delete_created("/api/v1/ci-hosts/{id}"),
