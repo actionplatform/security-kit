@@ -25,12 +25,25 @@ from security_kit.fixtures.accounts import Accounts, Unavailable
 from security_kit.fixtures.context import Context
 from security_kit.fixtures.model import Role
 from security_kit.fixtures.setup import Provisioner
+from security_kit.fixtures.snapshot import OrgSnapshot, OrgState, RestoreFailed
 from security_kit.fixtures.world import discover
 from security_kit.runner.engine import load_cases, registry, run_all
 
 EXIT_REFUSED = 3
 THROWAWAY_ACK = "--i-understand-this-is-throwaway"
 WRITES_ACK = "--i-understand-this-writes"
+ORG_WRITES_ACK = "--i-understand-org-writes"
+SANDBOX_THROWAWAY = frozenset(
+    {
+        "THROW-FREEZE-DELETE-SCOPE",
+        "THROW-FREEZE-LOWER-SCOPE",
+        "THROW-FREEZE-TARGET-MOVE",
+        "THROW-PROTECTION-OFF",
+        "THROW-SELF-APPROVE",
+        "THROW-READ-TOKEN-DECIDE",
+        "THROW-DOWNGRADE-LIVE",
+    }
+)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -59,6 +72,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--report-dir", type=Path, default=Path("reports"))
     run.add_argument("--baseline", type=Path)
     run.add_argument(THROWAWAY_ACK, dest="ack_throwaway", action="store_true")
+    run.add_argument(ORG_WRITES_ACK, dest="ack_org_writes", action="store_true")
 
     sub.add_parser("check", help="check the target against the allowlist and the production denylist")
 
@@ -109,6 +123,11 @@ def _run(args: argparse.Namespace) -> int:
         return 0
     settings = _settings()
     hosts = check_target(settings, throwaway=args.throwaway, acknowledged=args.ack_throwaway)
+    scoped = scoped_target(settings)
+    if settings.org_writes and not args.ack_org_writes:
+        raise TargetRefused(f"KIT_ORG_WRITES writes org-level settings: pass {ORG_WRITES_ACK}")
+    if args.throwaway and scoped:
+        selected = [r for r in selected if r.meta.id in SANDBOX_THROWAWAY]
     if args.dry_run:
         return _plan(settings, hosts, selected)
     redactor = Redactor()
@@ -119,14 +138,29 @@ def _run(args: argparse.Namespace) -> int:
     accounts = Accounts(client, settings)
     baseline = load_baseline(args.baseline, date.today())
     started = datetime.now(UTC)
+    state: OrgState | None = None
+    snapshot: OrgSnapshot | None = None
+    restored: list[str] = []
+    restore_error: str | None = None
     try:
         version = client.request("GET", "/api/version").json()
         world = discover(client, accounts, settings)
+        if settings.org_writes and scoped and world.a.organization:
+            state = OrgState(client, accounts.who(Role.owner), world.a.organization)
+            snapshot = state.take()
         ctx = Context(settings, client, accounts, world, redactor)
         results = run_all(ctx, selected, baseline, _progress)
     finally:
-        accounts.close()
-        client.close()
+        try:
+            if state is not None and snapshot is not None:
+                restored = state.restore(snapshot)
+        except RestoreFailed as e:
+            restore_error = str(e)
+        finally:
+            accounts.close()
+            client.close()
+    for line in restored:
+        print(f"restored {line}")
     report = build_report(
         results,
         target=Target(
@@ -149,6 +183,9 @@ def _run(args: argparse.Namespace) -> int:
     print(
         f"pass {t.passed} fail {t.failed} accepted {t.accepted} skip {t.skipped} error {t.error}; reports in {args.report_dir}/seckit-{stamp}.*"
     )
+    if restore_error is not None:
+        print(f"RESTORE FAILED, the organization differs from its snapshot: {restore_error}", file=sys.stderr)
+        return EXIT_ERRORS
     return exit_code(report)
 
 
@@ -162,6 +199,10 @@ def _plan(settings: Settings, hosts: Sequence[str], selected: Sequence[Registere
     print(
         f"at most {settings.max_requests} requests, {settings.requests_per_second}/s, {settings.max_retries} retry(ies)"
     )
+    if scoped and settings.org_writes:
+        print("org-level writes admitted in the scoped organization; snapshot before, restore after")
+    if scoped and any(not r.meta.safe_by_default for r in selected):
+        print("throwaway cases limited to the sandbox project")
     configured = [
         r.value
         for r in Role
@@ -233,6 +274,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (TargetRefused, OutOfScope, Unavailable) as e:
         print(f"refused: {e}", file=sys.stderr)
         return EXIT_REFUSED
+    except RestoreFailed as e:
+        print(f"RESTORE FAILED, the organization differs from its snapshot: {e}", file=sys.stderr)
+        return EXIT_ERRORS
 
 
 if __name__ == "__main__":
