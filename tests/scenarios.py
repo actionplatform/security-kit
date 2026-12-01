@@ -428,7 +428,14 @@ def _w_kind(fake: FakePlatform, vulnerable: bool) -> None:
 
 @scenario("WS-PUSH-PROTECTED")
 def _w_push(fake: FakePlatform, vulnerable: bool) -> None:
-    fake.on("POST", APP + "/push$", static(202, {}) if vulnerable else static(409, {"detail": "main is protected"}))
+    fake.on("POST", APP + "/push$", static(202, {"job": "job-push", "status": "queued"}))
+    fake.on(
+        "GET",
+        r"^/api/v1/jobs/job-push$",
+        static(200, {"id": "job-push", "status": "done", "error": None})
+        if vulnerable
+        else static(200, {"id": "job-push", "status": "failed", "error": "'main' is a protected branch"}),
+    )
 
 
 @scenario("WEBAPI-RULE-TABLE")

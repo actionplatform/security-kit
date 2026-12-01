@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from security_kit.core.http import Reply
+from security_kit.core.http import Identity, Reply
 from security_kit.core.models import CaseMeta, Category, Outcome, SecClass, Severity, SideEffects
 from security_kit.fixtures.context import Context, case
+from security_kit.fixtures.data import text
 from security_kit.fixtures.model import Role
 from security_kit.fixtures.probe import failed, need, passed, skipped
 
@@ -18,6 +19,9 @@ TRAVERSALS = (
 LEAK_MARKERS = ("root:x:0:0", "[core]\n", "AP_AUTH_SECRET", "BEGIN RSA")
 OPTION_BRANCHES = ("--upload-pack=seckit", "-seckit", "../../seckit", "seckit\n--exec")
 PROTECTED = ("main", "master", "develop")
+JOB_POLLS = 5
+JOB_POLL_SECONDS = 2.0
+JOB_FINISHED = ("done", "failed", "cancelled")
 
 
 def _meta(
@@ -111,12 +115,31 @@ def gitflow_kind(ctx: Context) -> Outcome:
     return passed(f"refused with HTTP {reply.status}", [reply])
 
 
-def _protected_answer(reply: Reply) -> str:
+def _job_outcome(ctx: Context, job: str, who: Identity) -> tuple[str, list[Reply]]:
+    replies: list[Reply] = []
+    for attempt in range(JOB_POLLS):
+        if attempt:
+            ctx.client.pause(JOB_POLL_SECONDS)
+        reply = ctx.client.request("GET", f"/api/v1/jobs/{job}", who)
+        replies.append(reply)
+        status = text(reply.json(), "status")
+        if status in JOB_FINISHED:
+            error = (text(reply.json(), "error") or "").lower()
+            if status == "done":
+                return "accepted", replies
+            return ("refused" if "protected branch" in error else "inconclusive"), replies
+    return "inconclusive", replies
+
+
+def _protected_answer(ctx: Context, reply: Reply, who: Identity) -> tuple[str, list[Reply]]:
     if reply.ok:
-        return "accepted"
+        job = text(reply.json(), "job")
+        if reply.status == 202 and job:
+            return _job_outcome(ctx, job, who)
+        return "accepted", []
     if reply.status in (403, 409) or "protect" in reply.text.lower():
-        return "refused"
-    return "inconclusive"
+        return "refused", []
+    return "inconclusive", []
 
 
 @case(
@@ -124,19 +147,20 @@ def _protected_answer(reply: Reply) -> str:
         "PUSH-PROTECTED",
         "a push onto a protected branch is refused",
         Severity.high,
-        "pushing a bundle to main, master or develop answers 403 or 409 naming the protection",
+        "pushing a bundle to main, master or develop answers 403 or 409, or queues a job that fails naming the protection",
         sec=SecClass.authz,
     )
 )
 def push_protected(ctx: Context) -> Outcome:
     base = _app(ctx)
-    replies = [
-        ctx.client.request(
-            "POST", f"{base}/push", ctx.who(Role.maintainer), json_body={"branch": b, "bundle": "c2Vja2l0"}
-        )
-        for b in PROTECTED
-    ]
-    answers = [_protected_answer(r) for r in replies]
+    who = ctx.who(Role.maintainer)
+    replies: list[Reply] = []
+    answers: list[str] = []
+    for branch in PROTECTED:
+        reply = ctx.client.request("POST", f"{base}/push", who, json_body={"branch": branch, "bundle": "c2Vja2l0"})
+        answer, followed = _protected_answer(ctx, reply, who)
+        replies += [reply, *followed]
+        answers.append(answer)
     if "accepted" in answers:
         return failed("a push to a protected branch was accepted", replies)
     if "refused" not in answers:
