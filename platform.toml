@@ -1,0 +1,14 @@
+[project]
+name = "security-kit"
+type = "cli"
+language = "python"
+runtime = "python3.13"
+ci = "github"
+
+[source_host]
+kind = "github"
+repo = "actionplatform/security-kit"
+
+[release]
+strategy = "semver"
+changelog = "conventional"
