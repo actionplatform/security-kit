@@ -7,7 +7,7 @@ import pytest
 from security_kit.core.models import Status
 from security_kit.fixtures.context import registry
 from tests.conftest import Build
-from tests.fake import FakePlatform
+from tests.fake import FakePlatform, static
 from tests.scenarios import SCENARIOS
 
 IDS = sorted(r.meta.id for r in registry.all())
@@ -43,3 +43,11 @@ def test_secure_target_passes(case_id: str, build: Build, tmp_path: Path) -> Non
 def test_vulnerable_target_fails(case_id: str, build: Build, tmp_path: Path) -> None:
     status, detail = _run(case_id, True, build, tmp_path)
     assert status is Status.failed, detail
+
+
+def test_anonymous_accepts_404_only_on_the_legacy_route(build: Build) -> None:
+    fake = FakePlatform()
+    fake.on("GET", r"^/api/apps$", static(404, text="<html>not found</html>"))
+    fake.on("GET", r"^/api/v1/projects$", static(404, text="<html>not found</html>"))
+    outcome = registry.get("AUTH-ANONYMOUS").run(build(fake))
+    assert outcome.status is Status.failed, outcome.detail
