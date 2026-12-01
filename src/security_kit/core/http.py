@@ -224,8 +224,12 @@ class Client:
             body = response.json()
         except ValueError:
             return
-        if isinstance(body, dict) and isinstance(body.get("id"), str):
-            self.policy.created.add((collection, body["id"]))
+        if not isinstance(body, dict) or not isinstance(body.get("id"), str):
+            return
+        email = body.get("email")
+        if collection == "members" and not (isinstance(email, str) and email.endswith(".invalid")):
+            return
+        self.policy.created.add((collection, body["id"]))
 
     def _retry_after(self, response: httpx.Response | None) -> float:
         if response is None:
