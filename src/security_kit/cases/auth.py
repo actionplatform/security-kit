@@ -17,7 +17,8 @@ EVIL = f"https://{EVIL_HOST}"
 REDIRECT_PARAMS = ("next", "return_to", "returnTo", "redirect", "callbackUrl", "continue")
 REDIRECT_VALUES = (EVIL + "/x", "//" + EVIL_HOST + "/x", "/\\" + EVIL_HOST, "https:" + EVIL_HOST)
 REDIRECT_PAGES = ("/sign-in", "/login", "/auth/callback", "/invite")
-ANONYMOUS_PATHS = ("/api/v1/projects", "/api/v1/members", "/api/v1/jobs?app=x", "/api/v1/approvals", "/api/apps")
+LEGACY_PATH = "/api/apps"
+ANONYMOUS_PATHS = ("/api/v1/projects", "/api/v1/members", "/api/v1/jobs?app=x", "/api/v1/approvals", LEGACY_PATH)
 
 
 def _meta(
@@ -61,20 +62,21 @@ def _sign_in(ctx: Context, email: str, password: str) -> Reply:
         "ANONYMOUS",
         "every API route refuses an anonymous caller",
         Severity.critical,
-        "/api/v1 listings and the legacy /api/apps answer 401 without credentials, or 404 where the route is not served",
+        "/api/v1 listings answer 401 without credentials; the legacy /api/apps answers 401, or 404 where it is not served",
         ("WSTG-ATHN-04", "OWASP API2:2023 Broken Authentication"),
         regressions=("action-platform#1492",),
     )
 )
 def anonymous(ctx: Context) -> Outcome:
-    replies = [ctx.client.request("GET", p, ANONYMOUS) for p in ANONYMOUS_PATHS]
-    open_ = [r for r in replies if r.status not in (401, 403, 404)]
+    sent = [(p, ctx.client.request("GET", p, ANONYMOUS)) for p in ANONYMOUS_PATHS]
+    replies = [r for _, r in sent]
+    unserved = any(p == LEGACY_PATH and r.status == 404 for p, r in sent)
+    open_ = [r for p, r in sent if r.status not in (401, 403) and not (p == LEGACY_PATH and r.status == 404)]
     if open_:
         return failed(
             "answered without credentials: " + ", ".join(f"{r.exchange.url} {r.status}" for r in open_), open_
         )
-    unserved = [r.exchange.url for r in replies if r.status == 404]
-    return passed("all refused" + (f"; not served: {', '.join(unserved)}" if unserved else ""), replies)
+    return passed("all refused" + ("; the legacy route is not served (404)" if unserved else ""), replies)
 
 
 @case(
