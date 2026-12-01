@@ -154,8 +154,9 @@ def _run(args: argparse.Namespace) -> int:
         try:
             if state is not None and snapshot is not None:
                 restored = state.restore(snapshot)
-        except RestoreFailed as e:
-            restore_error = str(e)
+        except Exception as e:
+            restore_error = f"{type(e).__name__}: {e}"
+            print(f"RESTORE FAILED, the organization differs from its snapshot: {restore_error}", file=sys.stderr)
         finally:
             accounts.close()
             client.close()
@@ -184,7 +185,6 @@ def _run(args: argparse.Namespace) -> int:
         f"pass {t.passed} fail {t.failed} accepted {t.accepted} skip {t.skipped} error {t.error}; reports in {args.report_dir}/seckit-{stamp}.*"
     )
     if restore_error is not None:
-        print(f"RESTORE FAILED, the organization differs from its snapshot: {restore_error}", file=sys.stderr)
         return EXIT_ERRORS
     return exit_code(report)
 
