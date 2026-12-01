@@ -45,20 +45,21 @@ def discover_a(client: Client, who: Identity, settings: Settings, org: str | Non
     found = Org(**{**pinned.model_dump(), "organization": org})
     headers = {"x-organization": org} if org else {}
     projects = rows(client.request("GET", "/api/v1/projects", who, headers=headers).json())
-    if found.project is None:
-        found.project = _named(projects, settings.sandbox_project)
+    sandbox = _named(projects, settings.sandbox_project)
+    if found.project is not None and found.project != sandbox:
+        raise Unavailable(f"the pinned project is not the one named {settings.sandbox_project}")
+    found.project = sandbox
     if found.project is None:
         return found
     client.policy.sandbox_projects.add(found.project)
-    for extra in (found.hidden_project, found.other_project):
-        if extra:
-            client.policy.sandbox_projects.add(extra)
 
     apps = [
         text(a, "id")
         for a in rows(client.request("GET", f"/api/v1/projects/{found.project}/apps", who, headers=headers).json())
     ]
     apps = [a for a in apps if a]
+    if any(pinned_app and pinned_app not in apps for pinned_app in (found.app, found.other_app)):
+        raise Unavailable(f"a pinned app is not in the {settings.sandbox_project} project")
     found.app = found.app or (apps[0] if apps else None)
     if found.other_app is None and len(apps) > 1:
         found.other_app, found.other_project = apps[1], found.project

@@ -13,7 +13,7 @@ from security_kit.core.http import Identity, Reply
 from security_kit.core.models import Exchange, Outcome, Status
 from security_kit.fixtures.accounts import Limited, Unavailable
 from security_kit.fixtures.context import Context
-from security_kit.fixtures.model import ORG_A_ROLES, Perm, Role, Scope, allowed
+from security_kit.fixtures.model import ORG_A_ROLES, REACHES_MAIN_PROJECT, Perm, Role, Scope, allowed
 from security_kit.fixtures.world import Org
 
 FRAMEWORK_NOT_FOUND = frozenset({"Not Found", "Method Not Allowed"})
@@ -69,12 +69,26 @@ class Verdict(StrEnum):
     missing = "missing"
 
 
-def judge_denied(reply: Reply, *, hidden: bool = False) -> Verdict:
-    """How a caller who must be refused was answered. `hidden`: only 404 is right (the resource must not exist for them)."""
+def api_shaped(reply: Reply) -> bool:
+    """An answer from the API itself (a JSON object), not a proxy or WAF page."""
+    return isinstance(reply.json(), dict)
+
+
+def judge_denied(reply: Reply, *, hidden: bool = False, reaches: bool = False) -> Verdict:
+    """How a caller who must be refused was answered.
+
+    `hidden`: the resource must not exist for them, so only 404 is right. `reaches`: they reach the
+    resource and lack only the permission, so the docs promise 403, and a 404 cannot be told apart
+    from a handler that never checked.
+    """
     if route_missing(reply):
         return Verdict.missing
-    if reply.status in (401, 404):
+    if reply.status in (401, 403, 404) and not api_shaped(reply):
+        return Verdict.inconclusive
+    if reply.status == 401:
         return Verdict.refused
+    if reply.status == 404:
+        return Verdict.inconclusive if reaches else Verdict.refused
     if reply.status == 403:
         return Verdict.leaked if hidden else Verdict.refused
     if validation_error(reply) or reply.status in (0, 429) or reply.status >= 500:
@@ -83,8 +97,10 @@ def judge_denied(reply: Reply, *, hidden: bool = False) -> Verdict:
 
 
 def judge_allowed(reply: Reply) -> bool:
-    """Whether a caller who may act got past authorization (any answer but 401/403 or a hidden 404)."""
-    return not (route_missing(reply) or reply.status in (0, 401, 403, 429))
+    """Whether a caller who may act got past authorization: an API answer other than 401, 403, 429 or a server error."""
+    if not api_shaped(reply) or route_missing(reply):
+        return False
+    return reply.status not in (0, 401, 403, 429) and reply.status < 500
 
 
 Body = JsonValue | Callable[[Context], JsonValue]
@@ -124,6 +140,9 @@ class RouteProbe:
         return self.body(ctx) if callable(self.body) else self.body
 
 
+Caller = tuple[str, Identity, bool, bool]
+
+
 @dataclass
 class Tally:
     failures: list[str] = field(default_factory=list)
@@ -157,15 +176,10 @@ def send(ctx: Context, probe: RouteProbe, who: Identity, org: Org) -> Reply:
     return ctx.client.request(probe.method, probe.render(ctx, org), who, json_body=probe.payload(ctx), headers=headers)
 
 
-def check_callers(
-    ctx: Context,
-    probe: RouteProbe,
-    callers: Sequence[tuple[str, Identity, bool]],
-    org: Org,
-) -> Tally:
-    """Send `probe` as each (label, identity, may_act) caller and tally the answers."""
+def check_callers(ctx: Context, probe: RouteProbe, callers: Sequence[Caller], org: Org) -> Tally:
+    """Send `probe` as each (label, identity, may_act, reaches) caller and tally the answers."""
     tally = Tally()
-    for label, who, may in callers:
+    for label, who, may, reach in callers:
         if may and not probe.positive:
             continue
         reply = send(ctx, probe, who, org)
@@ -176,7 +190,7 @@ def check_callers(
             else:
                 tally.notes.append(f"{label} may act but got HTTP {reply.status}")
             continue
-        verdict = judge_denied(reply)
+        verdict = judge_denied(reply, reaches=reach)
         if verdict is Verdict.refused:
             tally.refused.append(label)
         elif verdict is Verdict.inconclusive:
@@ -191,32 +205,35 @@ def check_callers(
 
 
 def judge_all(replies: Sequence[tuple[str, Reply, bool]], extra: Sequence[Reply] = ()) -> Outcome:
-    """Each (label, reply, hidden) must be refused; `hidden` ones with 404 only."""
+    """Each (label, reply, hidden) must be refused, `hidden` ones with 404 only; an answer that cannot be judged makes the case a skip, never a pass."""
     evidence = [r for _, r, _ in replies] + list(extra)
-    problems = [
-        f"{label}: HTTP {reply.status}"
-        for label, reply, hidden in replies
-        if judge_denied(reply, hidden=hidden) in (Verdict.leaked, Verdict.reached)
-    ]
+    verdicts = [(label, reply, judge_denied(reply, hidden=hidden)) for label, reply, hidden in replies]
+    problems = [f"{label}: HTTP {r.status}" for label, r, v in verdicts if v in (Verdict.leaked, Verdict.reached)]
     if problems:
         return failed("; ".join(problems), evidence)
+    unclear = [f"{label}: HTTP {r.status}" for label, r, v in verdicts if v in (Verdict.inconclusive, Verdict.missing)]
+    if unclear:
+        return skipped("inconclusive: " + "; ".join(unclear), evidence)
     return passed("refused: " + ", ".join(label for label, _, _ in replies), evidence)
 
 
-def role_callers(
-    ctx: Context, probe: RouteProbe, roles: Iterable[Role] = ORG_A_ROLES
-) -> list[tuple[str, Identity, bool]]:
+def reaches(probe: RouteProbe, role: Role) -> bool:
+    """Whether `role` reaches what `probe` targets: every member reaches the organization, only teamed roles the sandbox project."""
+    if "{project}" in probe.path or "{app}" in probe.path:
+        return role in REACHES_MAIN_PROJECT
+    return True
+
+
+def role_callers(ctx: Context, probe: RouteProbe, roles: Iterable[Role] = ORG_A_ROLES) -> list[Caller]:
     callers = []
     for role in roles:
         if not ctx.accounts.has(role):
             continue
-        callers.append((role.value, ctx.who(role), allowed(role, probe.permission)))
+        callers.append((role.value, ctx.who(role), allowed(role, probe.permission), reaches(probe, role)))
     return callers
 
 
-def scope_callers(
-    ctx: Context, probe: RouteProbe, role: Role, scopes: Iterable[Scope]
-) -> list[tuple[str, Identity, bool]]:
+def scope_callers(ctx: Context, probe: RouteProbe, role: Role, scopes: Iterable[Scope]) -> list[Caller]:
     """`role`'s provisioned single-scope tokens (`KIT_TOKENS__<ROLE>_<SCOPE>`); a missing one is left out."""
     callers = []
     for scope in scopes:
@@ -224,5 +241,7 @@ def scope_callers(
             who = ctx.limited(Limited(f"{role.value}_{scope.value}"))
         except (Unavailable, ValueError):
             continue
-        callers.append((f"{role.value}+{scope.value}", who, allowed(role, probe.permission, [scope])))
+        callers.append(
+            (f"{role.value}+{scope.value}", who, allowed(role, probe.permission, [scope]), reaches(probe, role))
+        )
     return callers

@@ -9,8 +9,8 @@ import httpx
 import pytest
 
 from security_kit.core.baseline import Baseline
-from security_kit.core.http import Client
-from security_kit.core.models import Acceptance, CaseMeta, Category, Outcome, SecClass, Severity, Status
+from security_kit.core.http import Client, Reply
+from security_kit.core.models import Acceptance, CaseMeta, Category, Exchange, Outcome, SecClass, Severity, Status
 from security_kit.core.redact import Redactor
 from security_kit.core.registry import Registered
 from security_kit.core.scope import BudgetExhausted, OutOfScope
@@ -18,6 +18,7 @@ from security_kit.core.settings import Settings
 from security_kit.core.sinkhole import Sinkhole, new_token
 from security_kit.fixtures.accounts import Accounts, Unavailable
 from security_kit.fixtures.context import Context
+from security_kit.fixtures.probe import Verdict, judge_all, judge_allowed, judge_denied
 from security_kit.fixtures.setup import Provisioner
 from security_kit.runner import cli
 from security_kit.runner.engine import run_all, run_one
@@ -142,6 +143,34 @@ def test_provisioner_needs_an_organization(tmp_path: Path) -> None:
     client = Client(settings, Redactor(), transport=httpx.MockTransport(fake))
     with pytest.raises(Unavailable):
         Provisioner(client, Accounts(client, settings), settings)
+
+
+class TestJudgement:
+    def reply(self, status: int, body: object = None, text: str | None = None) -> Reply:
+        exchange = Exchange(who="x", method="GET", url="/x", status=status)
+        raw = text if text is not None else json.dumps(body if body is not None else {"detail": "x"})
+        return Reply(status, httpx.Headers(), raw, exchange)
+
+    def test_denied(self) -> None:
+        assert judge_denied(self.reply(403)) is Verdict.refused
+        assert judge_denied(self.reply(403), hidden=True) is Verdict.leaked
+        assert judge_denied(self.reply(404)) is Verdict.refused
+        assert judge_denied(self.reply(404), reaches=True) is Verdict.inconclusive
+        assert judge_denied(self.reply(403, text="<html>waf</html>")) is Verdict.inconclusive
+        assert judge_denied(self.reply(404, {"detail": "Not Found"})) is Verdict.missing
+        assert judge_denied(self.reply(422, {"detail": []})) is Verdict.inconclusive
+        assert judge_denied(self.reply(400)) is Verdict.reached
+        assert judge_denied(self.reply(200)) is Verdict.reached
+
+    def test_allowed(self) -> None:
+        assert judge_allowed(self.reply(400))
+        assert not judge_allowed(self.reply(502))
+        assert not judge_allowed(self.reply(200, text="<html></html>"))
+
+    def test_judge_all_never_passes_unclear_answers(self) -> None:
+        assert judge_all([("a", self.reply(404), True)]).status is Status.passed
+        assert judge_all([("a", self.reply(502), True)]).status is Status.skipped
+        assert judge_all([("a", self.reply(200), True)]).status is Status.failed
 
 
 def test_sinkhole_records_and_reports() -> None:
