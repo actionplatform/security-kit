@@ -105,6 +105,9 @@ class Client:
             scoped=scoped_target(settings),
             organization=settings.org_scope,
             sandbox_name=settings.sandbox_project,
+            sandbox_team=settings.sandbox_team,
+            org_writes=settings.org_writes,
+            invite_email=settings.invite_email,
         )
         self.redactor = redactor
         self._sleep = sleep

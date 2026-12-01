@@ -97,6 +97,9 @@ class Settings(BaseSettings):
     org_scope: str | None = None
     sandbox_project: str = SANDBOX_PROJECT
     sandbox_team: str | None = None
+    org_writes: bool = False
+    sandbox_throwaway: bool = False
+    invite_email: str | None = None
 
     requests_per_second: float = Field(default=2.0, gt=0, le=REQUESTS_PER_SECOND_CAP)
     max_requests: int = Field(default=1500, ge=1, le=REQUEST_BUDGET_CAP)
