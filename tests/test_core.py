@@ -202,6 +202,15 @@ class TestPolicy:
         with pytest.raises(OutOfScope):
             policy.check("PUT", "/api/v1/teams/general/members/user", {}, {}, None, False)
 
+    def test_only_the_sandbox_freezes_are_edited(self) -> None:
+        policy = self.scoped()
+        policy.sandbox_freezes.add("frz")
+        policy.check("DELETE", "/api/v1/freezes/frz", None, {}, None, False)
+        policy.check("PATCH", "/api/v1/freezes/frz", {}, {}, None, False)
+        for method, path in (("DELETE", "/api/v1/freezes/other"), ("DELETE", "/api/v1/teams/frz")):
+            with pytest.raises(OutOfScope):
+                policy.check(method, path, None, {}, None, False)
+
     def test_hostile_ids_ride_on_the_absent_prefix(self) -> None:
         policy = self.scoped()
         for value in (*QUOTES, "<seckit>", "%3Cseckit%3E"):

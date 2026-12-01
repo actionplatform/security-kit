@@ -176,7 +176,11 @@ def test_sandbox_fixtures_stay_in_the_sandbox() -> None:
     assert isinstance(freeze, dict)
     assert freeze["project_id"] == "sbx"
     assert freeze["app_ids"] == ["app-1"]
-    state["freezes"] = [{"id": "frz", "project_id": "sbx"}, {"id": "other", "project_id": "elsewhere"}]
+    state["freezes"] = [
+        {"id": "frz", "project_id": "sbx", "name": "seckit-freeze"},
+        {"id": "mine", "project_id": "sbx", "name": "a person's freeze"},
+        {"id": "other", "project_id": "elsewhere", "name": "seckit-freeze"},
+    ]
     sent.clear()
     assert not provisioner.teardown().problems
     assert [(m, p) for m, p, _ in sent] == [
