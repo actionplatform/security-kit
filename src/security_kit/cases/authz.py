@@ -88,14 +88,14 @@ ENTRIES: tuple[Entry, ...] = (
         "RELEASE",
         "release needs app.release",
         Severity.high,
-        RouteProbe("POST", APP + "/release", Perm.app_release, {"dry_run": "seckit-not-a-bool"}),
+        RouteProbe("POST", APP + "/release", Perm.app_release, {"dry_run": True, "level": "seckit-not-a-level"}),
         SideEffects.none,
     ),
     (
         "MERGE",
         "merge needs app.release",
         Severity.high,
-        RouteProbe("POST", APP + "/merge", Perm.app_release, {"number": "seckit-not-a-number"}),
+        RouteProbe("POST", APP + "/merge", Perm.app_release, {"number": "seckit-not-a-number", "dry_run": True}),
         SideEffects.none,
     ),
     (

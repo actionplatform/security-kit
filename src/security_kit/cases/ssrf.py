@@ -55,6 +55,7 @@ def add_app(ctx: Context) -> Outcome:
     for reply in created:
         app = text(reply.json(), "id")
         if app:
+            ctx.client.policy.sandbox_apps.add(app)
             ctx.client.request("DELETE", f"/api/v1/projects/{project}/apps/{app}", who, headers=ctx.org_headers())
     if created:
         return failed(f"{len(created)} app(s) created from a link-local URL", replies)

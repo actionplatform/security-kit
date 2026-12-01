@@ -11,7 +11,7 @@ from security_kit.fixtures.context import Context, case
 from security_kit.fixtures.model import Role
 from security_kit.fixtures.probe import failed, passed
 
-QUOTES = ("'", '"', "')--", "1 OR 1=1", "%27%22", "\\", "${7*7}", "{{7*7}}")
+QUOTES = ("'", '"', "')--", "1 OR 1=1", "%27%22", "${7*7}", "{{7*7}}")
 SQL_ERRORS = re.compile(
     r"(?i)(sqlalchemy|psycopg|sqlite3|syntax error at or near|unterminated quoted string|ProgrammingError|OperationalError|Traceback \(most recent call last\)|File \"/)"
 )

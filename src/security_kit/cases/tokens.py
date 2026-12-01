@@ -73,7 +73,7 @@ for _entry in SCOPE_PROBES:
     )
 )
 def no_widen(ctx: Context) -> Outcome:
-    tally = check_callers(ctx, DEPLOY, [("developer+all", ctx.limited(Limited.developer_all), False)], ctx.a)
+    tally = check_callers(ctx, DEPLOY, [("developer+all", ctx.limited(Limited.developer_all), False, True)], ctx.a)
     return tally.result("developer with every scope", needs_calibration=False)
 
 
@@ -89,7 +89,7 @@ def no_widen(ctx: Context) -> Outcome:
     )
 )
 def owner_read(ctx: Context) -> Outcome:
-    tally = check_callers(ctx, ORG_MANAGE, [("owner+read", ctx.limited(Limited.owner_read), False)], ctx.a)
+    tally = check_callers(ctx, ORG_MANAGE, [("owner+read", ctx.limited(Limited.owner_read), False, True)], ctx.a)
     return tally.result("owner with a read token", needs_calibration=False)
 
 

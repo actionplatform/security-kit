@@ -154,9 +154,9 @@ def signout(ctx: Context) -> Outcome:
     )
 )
 def enum_signin(ctx: Context) -> Outcome:
-    creds = ctx.settings.lockout_account or ctx.accounts.account(Role.viewer)
+    creds = ctx.settings.lockout_account
     if creds is None or creds.email is None:
-        return skipped("no lockout account or viewer e-mail configured")
+        return skipped("KIT_LOCKOUT_ACCOUNT__EMAIL is not set: enumeration probes use only the dedicated account")
     wrong = secrets.token_urlsafe(14)
     known = _sign_in(ctx, creds.email, wrong)
     unknown = _sign_in(ctx, _nobody(), wrong)
@@ -182,9 +182,9 @@ def enum_signin(ctx: Context) -> Outcome:
     )
 )
 def enum_forgot(ctx: Context) -> Outcome:
-    creds = ctx.settings.lockout_account or ctx.accounts.account(Role.viewer)
+    creds = ctx.settings.lockout_account
     if creds is None or creds.email is None:
-        return skipped("no lockout account or viewer e-mail configured")
+        return skipped("KIT_LOCKOUT_ACCOUNT__EMAIL is not set: enumeration probes use only the dedicated account")
     known = ctx.client.request("POST", "/api/auth/password/forgot", json_body={"email": creds.email}, retry=False)
     unknown = ctx.client.request("POST", "/api/auth/password/forgot", json_body={"email": _nobody()}, retry=False)
     if 429 in (known.status, unknown.status):
