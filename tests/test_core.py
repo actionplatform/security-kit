@@ -7,6 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from security_kit.cases.input import QUOTES
 from security_kit.core.baseline import load_baseline
 from security_kit.core.guard import TargetRefused, check_target, check_url
 from security_kit.core.http import ANONYMOUS, Client, Identity
@@ -33,7 +34,7 @@ from security_kit.core.report import (
     to_json,
     to_markdown,
 )
-from security_kit.core.scope import BudgetExhausted, OutOfScope, RequestPolicy
+from security_kit.core.scope import ABSENT, BudgetExhausted, OutOfScope, RequestPolicy
 from security_kit.core.settings import Settings
 from tests.conftest import base_settings
 
@@ -140,6 +141,13 @@ class TestPolicy:
         policy.check("GET", "/api/v1/projects/sandbox/apps", None, {}, None, False)
         with pytest.raises(OutOfScope):
             policy.check("GET", "/api/v1/projects/playground-project", None, {}, None, False)
+
+    def test_hostile_ids_ride_on_the_absent_prefix(self) -> None:
+        policy = self.scoped()
+        for value in (*QUOTES, "<seckit>", "%3Cseckit%3E"):
+            policy.check("GET", f"/api/v1/projects/{ABSENT}{value}", None, {}, None, False)
+            with pytest.raises(OutOfScope):
+                policy.check("GET", f"/api/v1/projects/{value}", None, {}, None, False)
 
     def test_cross_tenant_only_reads(self) -> None:
         policy = self.scoped()
