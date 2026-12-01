@@ -145,8 +145,12 @@ def test_sandbox_fixtures_stay_in_the_sandbox() -> None:
         return lambda c: sent.append((c.method, c.path, c.body)) or static(status, body)(c)
 
     state = {"freezes": []}
-    fake.on("GET", r"^/api/v1/projects$", static(200, [{"id": "sbx", "name": "pentest-sandbox"}]))
-    fake.on("GET", r"^/api/v1/projects/sbx/apps$", static(200, [{"id": "app-1"}]))
+    fake.on(
+        "GET",
+        r"^/api/v1/projects$",
+        static(200, [{"id": "sbx", "name": "pentest-sandbox", "apps": [{"id": "app-1", "registry_id": "reg-1"}]}]),
+    )
+    fake.on("GET", r"^/api/v1/projects/sbx/apps$", static(200, [{"id": "reg-1"}]))
     fake.on("POST", r"^/api/v1/projects/sbx/apps$", record(201, {"id": "app-2"}))
     fake.on("GET", r"^/api/v1/projects/sbx/apps/app-1/scopes$", static(200, []))
     fake.on("POST", r"^/api/v1/projects/sbx/apps/app-1/scopes$", record(201, {}))
@@ -238,3 +242,10 @@ def test_sinkhole_records_and_reports() -> None:
     assert hits[0]["method"] == "POST"
     assert hits[0]["headers"]["authorization"] == "[redacted]"
     assert hits[0]["body_bytes"] == 3
+
+
+def test_app_ids_come_from_the_project_listing() -> None:
+    from security_kit.fixtures.world import app_ids
+
+    assert app_ids({"apps": [{"id": "uuid-1", "registry_id": "reg-1"}, {"name": "no id"}]}) == ["uuid-1"]
+    assert app_ids({}) == []
