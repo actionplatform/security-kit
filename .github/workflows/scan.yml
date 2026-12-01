@@ -63,7 +63,7 @@ jobs:
         run: poetry run seckit run --fail-on ${{ inputs.fail_on }} --baseline baseline.toml ${{ inputs.category && format('--category {0}', inputs.category) || '' }}
       - name: report
         if: ${{ always() && !inputs.dry_run }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: seckit-report-${{ inputs.target }}-${{ github.run_id }}
           path: reports/
