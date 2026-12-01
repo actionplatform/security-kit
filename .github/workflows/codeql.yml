@@ -10,7 +10,6 @@ on:
 permissions:
   actions: read
   contents: read
-  security-events: write
 
 jobs:
   analyze:
@@ -20,4 +19,13 @@ jobs:
       - uses: github/codeql-action/init@v3
         with:
           languages: python
+          queries: security-extended
       - uses: github/codeql-action/analyze@v3
+        with:
+          upload: never
+          output: sarif
+      - name: findings
+        run: |
+          count=$(jq '[.runs[].results[]] | length' sarif/python.sarif)
+          jq -r '.runs[].results[] | "\(.ruleId) \(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine) \(.message.text)"' sarif/python.sarif
+          test "$count" -eq 0
