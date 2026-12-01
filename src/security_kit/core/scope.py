@@ -1,0 +1,125 @@
+"""What a single request may do: the request budget, no real deploy, release or merge, and on a shared instance only the sandbox project of the one allowed organization."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from urllib.parse import parse_qsl
+
+from pydantic import JsonValue
+
+ABSENT = "seckit-absent"
+READS = frozenset({"GET", "HEAD", "OPTIONS"})
+SHIPPING = re.compile(r"/(deploy|release|merge|sync-develop)$")
+DECIDING = re.compile(r"/(approvals/[^/]+/(approve|reject)|deployments/[^/]+/(promote|resume|pause|abort))$")
+PROJECT_PATH = re.compile(r"^/api/v1/projects/([^/?]+)")
+APP_PATH = re.compile(r"^/api/(?:v1/)?apps/([^/?]+)")
+SCOPED_WRITES = frozenset(
+    {
+        "/api/auth/sign-in",
+        "/api/auth/sign-out",
+        "/api/auth/password/forgot",
+        "/api/v1/webhooks/github-app",
+    }
+)
+
+
+class OutOfScope(RuntimeError):
+    """The request would leave what the kit may touch; the case is skipped and nothing is sent."""
+
+
+class BudgetExhausted(RuntimeError):
+    """The run reached its request cap; nothing more is sent."""
+
+
+@dataclass
+class RequestPolicy:
+    max_requests: int
+    scoped: bool = False
+    organization: str | None = None
+    sandbox_name: str = ""
+    throwaway: bool = False
+    provisioning: bool = False
+    sandbox_projects: set[str] = field(default_factory=set)
+    sandbox_apps: set[str] = field(default_factory=set)
+    foreign: set[str] = field(default_factory=set)
+    sent: int = 0
+
+    def charge(self) -> None:
+        if self.sent >= self.max_requests:
+            raise BudgetExhausted(f"request cap of {self.max_requests} reached")
+        self.sent += 1
+
+    def check(
+        self,
+        method: str,
+        path: str,
+        body: JsonValue,
+        headers: Mapping[str, str],
+        params: Mapping[str, str] | None,
+        cross_tenant: bool,
+    ) -> None:
+        method = method.upper()
+        path, _, query = path.partition("?")
+        params = {**dict(parse_qsl(query)), **(params or {})}
+        self._never_ships(method, path, body)
+        if cross_tenant and method not in READS:
+            raise OutOfScope("cross-tenant probes only read")
+        if not self.scoped:
+            return
+        self._organization(headers, cross_tenant)
+        self._foreign(path, params, cross_tenant)
+        if method in READS:
+            self._reads(path, cross_tenant)
+        else:
+            self._writes(method, path, body, params)
+
+    def _never_ships(self, method: str, path: str, body: JsonValue) -> None:
+        if method in READS:
+            return
+        if SHIPPING.search(path):
+            dry = body.get("dry_run") if isinstance(body, dict) else None
+            if dry is False or (path.endswith("/deploy") and dry is not True):
+                raise OutOfScope(f"{path}: the kit only sends dry runs or bodies that must be refused")
+        if DECIDING.search(path) and ABSENT not in path and not self.throwaway:
+            raise OutOfScope(f"{path}: deciding or steering a real request is throwaway-only")
+
+    def _organization(self, headers: Mapping[str, str], cross_tenant: bool) -> None:
+        wanted = {k.lower(): v for k, v in headers.items()}.get("x-organization")
+        if wanted and wanted != self.organization and not cross_tenant:
+            raise OutOfScope(f"organization {wanted} is outside the scope")
+
+    def _foreign(self, path: str, params: Mapping[str, str] | None, cross_tenant: bool) -> None:
+        values = [path, *(params or {}).values()]
+        if not cross_tenant and any(f in v for f in self.foreign for v in values):
+            raise OutOfScope("another organization's id outside a cross-tenant read")
+
+    def _reads(self, path: str, cross_tenant: bool) -> None:
+        if cross_tenant:
+            return
+        found = PROJECT_PATH.match(path)
+        if found and found.group(1) not in self.sandbox_projects and ABSENT not in found.group(1):
+            raise OutOfScope(f"project {found.group(1)} is not the sandbox")
+
+    def _writes(self, method: str, path: str, body: JsonValue, params: Mapping[str, str]) -> None:
+        if path in SCOPED_WRITES or path.startswith("/api/v1/webhooks/"):
+            return
+        if path == "/api/v1/approval-policies" and params.get("project") in self.sandbox_projects:
+            return
+        if path == "/api/v1/freezes" and isinstance(body, dict) and body.get("project_id") in self.sandbox_projects:
+            return
+        creating = self.provisioning and method == "POST" and path == "/api/v1/projects"
+        if creating and isinstance(body, dict) and body.get("name") == self.sandbox_name:
+            return
+        project = PROJECT_PATH.match(path)
+        if project and project.group(1) in self.sandbox_projects:
+            app = re.match(r"^/api/v1/projects/[^/]+/apps/([^/?]+)", path)
+            if app is None or app.group(1) in self.sandbox_apps or ABSENT in app.group(1):
+                return
+        app_path = APP_PATH.match(path)
+        if app_path and app_path.group(1) in self.sandbox_apps:
+            return
+        if ABSENT in path and not project:
+            return
+        raise OutOfScope(f"{method} {path} is outside the sandbox project")
