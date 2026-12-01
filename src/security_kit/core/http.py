@@ -127,7 +127,7 @@ class Client:
             return path
         root = self.settings.api_url if base == "api" else self.settings.web_url
         if root is None:
-            raise ValueError("SECKIT_WEB_URL is not set")
+            raise ValueError("KIT_WEB_URL is not set")
         return str(root).rstrip("/") + "/" + path.lstrip("/")
 
     def pause(self, seconds: float) -> None:

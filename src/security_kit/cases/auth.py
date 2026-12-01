@@ -199,7 +199,7 @@ def enum_forgot(ctx: Context) -> Outcome:
         "LOCKOUT",
         f"an account locks after repeated failures (at most {LOCKOUT_HARD_CAP} attempts)",
         Severity.medium,
-        "after SECKIT_LOCKOUT_ATTEMPTS wrong passwords on the dedicated lockout account, the right password is refused too; the account stays locked for the platform's cooldown",
+        "after KIT_LOCKOUT_ATTEMPTS wrong passwords on the dedicated lockout account, the right password is refused too; the account stays locked for the platform's cooldown",
         ("WSTG-ATHN-03", "OWASP CS: Authentication#account-lockout"),
         side_effects=SideEffects.cleanup,
         run_last=True,
@@ -227,7 +227,7 @@ def lockout(ctx: Context) -> Outcome:
         "RATE-LIMIT",
         f"sign-in is rate limited per client (at most {RATE_LIMIT_HARD_CAP} attempts)",
         Severity.medium,
-        "an unknown address hammered with wrong passwords gets 429 within SECKIT_RATE_LIMIT_ATTEMPTS",
+        "an unknown address hammered with wrong passwords gets 429 within KIT_RATE_LIMIT_ATTEMPTS",
         ("WSTG-ATHN-03", "OWASP API4:2023 Unrestricted Resource Consumption"),
         run_last=True,
     )

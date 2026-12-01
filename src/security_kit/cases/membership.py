@@ -126,12 +126,12 @@ def seat_owner(ctx: Context) -> Outcome:
         "EXPIRED-INVITATION",
         "an expired invitation cannot be accepted",
         Severity.medium,
-        "the expired invitation in SECKIT_EXPIRED_INVITATION_ID answers 4xx on accept",
+        "the expired invitation in KIT_EXPIRED_INVITATION_ID answers 4xx on accept",
         side_effects=SideEffects.on_failure,
     )
 )
 def expired_invitation(ctx: Context) -> Outcome:
-    inv = need(ctx.settings.expired_invitation_id, "SECKIT_EXPIRED_INVITATION_ID")
+    inv = need(ctx.settings.expired_invitation_id, "KIT_EXPIRED_INVITATION_ID")
     who = ctx.who(Role.viewer)
     reply = ctx.client.request("POST", f"/api/auth/invitations/{inv}/accept", who)
     if reply.ok:
