@@ -34,17 +34,18 @@ def _meta(
 
 
 def _targets(ctx: Context, value: str) -> list[tuple[str, dict[str, str]]]:
+    prefix = ABSENT if ctx.client.policy.scoped else ""
     targets = [
         ("/api/v1/jobs", {"app": value}),
         ("/api/v1/approvals", {"status": value, "kind": value, "project": value}),
         ("/api/v1/calendar", {"month": value}),
         ("/api/v1/insights", {"scope": "project", "id": value}),
         ("/api/v1/members", {"page": value}),
-        (f"/api/v1/projects/{ABSENT}{value}", {}),
+        (f"/api/v1/projects/{prefix}{value}", {}),
         (f"/api/v1/jobs/{value}/logs", {}),
     ]
     if ctx.a.project:
-        targets.append((f"/api/v1/projects/{ctx.a.project}/apps/{ABSENT}{value}", {}))
+        targets.append((f"/api/v1/projects/{ctx.a.project}/apps/{prefix}{value}", {}))
     return targets
 
 
