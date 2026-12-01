@@ -74,6 +74,13 @@ def api_shaped(reply: Reply) -> bool:
     return isinstance(reply.json(), dict)
 
 
+def api_answer(reply: Reply) -> bool:
+    """A body the API itself sent back: a JSON object or list, or nothing at all with 204."""
+    if reply.status == 204 and not reply.text.strip():
+        return True
+    return isinstance(reply.json(), dict | list)
+
+
 def judge_denied(reply: Reply, *, hidden: bool = False, reaches: bool = False) -> Verdict:
     """How a caller who must be refused was answered.
 
@@ -98,7 +105,7 @@ def judge_denied(reply: Reply, *, hidden: bool = False, reaches: bool = False) -
 
 def judge_allowed(reply: Reply) -> bool:
     """Whether a caller who may act got past authorization: an API answer other than 401, 403, 429 or a server error."""
-    if not api_shaped(reply) or route_missing(reply):
+    if not api_answer(reply) or route_missing(reply):
         return False
     return reply.status not in (0, 401, 403, 429) and reply.status < 500
 
