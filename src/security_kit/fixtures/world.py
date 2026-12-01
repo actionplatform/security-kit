@@ -1,0 +1,103 @@
+"""The ids cases aim at. Organization A's come from read-only discovery inside the sandbox project; organization B's are pinned and only ever read across tenants."""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, Field
+
+from security_kit.core.http import Client, Identity
+from security_kit.core.settings import Settings
+from security_kit.fixtures.accounts import Accounts, Unavailable
+from security_kit.fixtures.data import Row, rows, text
+from security_kit.fixtures.model import Role
+
+
+class Org(BaseModel):
+    organization: str | None = None
+    project: str | None = None
+    hidden_project: str | None = None
+    app: str | None = None
+    other_app: str | None = None
+    other_project: str | None = None
+    team: str | None = None
+    job: str | None = None
+    freeze: str | None = None
+    invitation: str | None = None
+    approval: str | None = None
+    deployment: str | None = None
+
+
+class World(BaseModel):
+    a: Org = Field(default_factory=Org)
+    b: Org = Field(default_factory=Org)
+    notes: list[str] = Field(default_factory=list)
+
+
+def _first(found: list[Row]) -> str | None:
+    return text(found[0], "id") if found else None
+
+
+def _named(found: list[Row], name: str) -> str | None:
+    return next((text(r, "id") for r in found if text(r, "name") == name), None)
+
+
+def discover_a(client: Client, who: Identity, settings: Settings, org: str | None) -> Org:
+    pinned = settings.ids_a
+    found = Org(**{**pinned.model_dump(), "organization": org})
+    headers = {"x-organization": org} if org else {}
+    projects = rows(client.request("GET", "/api/v1/projects", who, headers=headers).json())
+    if found.project is None:
+        found.project = _named(projects, settings.sandbox_project)
+    if found.project is None:
+        return found
+    client.policy.sandbox_projects.add(found.project)
+    for extra in (found.hidden_project, found.other_project):
+        if extra:
+            client.policy.sandbox_projects.add(extra)
+
+    apps = [
+        text(a, "id")
+        for a in rows(client.request("GET", f"/api/v1/projects/{found.project}/apps", who, headers=headers).json())
+    ]
+    apps = [a for a in apps if a]
+    found.app = found.app or (apps[0] if apps else None)
+    if found.other_app is None and len(apps) > 1:
+        found.other_app, found.other_project = apps[1], found.project
+    client.policy.sandbox_apps.update(a for a in (found.app, found.other_app) if a)
+
+    found.team = found.team or settings.sandbox_team
+    if found.app and found.job is None:
+        found.job = _first(
+            rows(client.request("GET", "/api/v1/jobs", who, headers=headers, params={"app": found.app}).json())
+        )
+    if found.approval is None:
+        listing = rows(
+            client.request("GET", "/api/v1/approvals", who, headers=headers, params={"project": found.project}).json()
+        )
+        found.approval = _first(listing)
+    if found.app and found.deployment is None:
+        found.deployment = _first(
+            rows(
+                client.request(
+                    "GET", f"/api/v1/projects/{found.project}/apps/{found.app}/deployments", who, headers=headers
+                ).json()
+            )
+        )
+    return found
+
+
+def discover(client: Client, accounts: Accounts, settings: Settings) -> World:
+    world = World(b=Org(**settings.ids_b.model_dump()))
+    client.policy.foreign.update(v for v in settings.ids_b.model_dump().values() if v)
+    org = settings.org_scope or settings.ids_a.organization
+    try:
+        who = accounts.who(Role.owner)
+        org = org or text(client.request("GET", "/api/v1/me", who).json(), "organization", "id")
+        world.a = discover_a(client, who, settings, org)
+    except Unavailable as e:
+        world.notes.append(f"organization A: {e}")
+        world.a = Org(**{**settings.ids_a.model_dump(), "organization": org})
+    if world.a.project is None:
+        world.notes.append(
+            f"no project named {settings.sandbox_project}: run `seckit setup` first; app and project cases will skip"
+        )
+    return world
