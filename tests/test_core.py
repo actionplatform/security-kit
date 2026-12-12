@@ -80,7 +80,9 @@ class TestGuard:
     @pytest.mark.parametrize("host", ["platform.stackin.io", "api.stackin.io"])
     def test_stackin_is_never_allowed(self, host: str) -> None:
         with pytest.raises(TargetRefused, match="denied"):
-            check_target(base_settings(api_url=f"https://{host}", allowed_hosts=[host], shared_hosts=[CLOUD], web_url=None))
+            check_target(
+                base_settings(api_url=f"https://{host}", allowed_hosts=[host], shared_hosts=[CLOUD], web_url=None)
+            )
 
     def test_user_denylist_wins_over_allowlist(self) -> None:
         with pytest.raises(TargetRefused):
@@ -317,7 +319,9 @@ class TestClientPolicy:
     def test_subdomain_of_a_shared_instance_is_scoped(self) -> None:
         host = f"api.{CLOUD}"
         with pytest.raises(TargetRefused, match="shared instance"):
-            check_target(base_settings(api_url=f"https://{host}", allowed_hosts=[host], shared_hosts=[CLOUD], web_url=None))
+            check_target(
+                base_settings(api_url=f"https://{host}", allowed_hosts=[host], shared_hosts=[CLOUD], web_url=None)
+            )
 
 
 class TestRedact:
