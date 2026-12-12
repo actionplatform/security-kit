@@ -39,7 +39,7 @@ from security_kit.core.settings import Settings
 from tests.conftest import base_settings
 
 PLAYGROUND = "e301bf93-346f-471a-88be-2fd50d50ce74"
-CLOUD = "cloud.actionplatform.io"
+CLOUD = "shared.example.com"
 
 
 def cloud_settings(**overrides: object) -> Settings:
@@ -48,6 +48,7 @@ def cloud_settings(**overrides: object) -> Settings:
         "web_url": None,
         "environment": "cloud",
         "allowed_hosts": [CLOUD],
+        "shared_hosts": [CLOUD],
         "org_scope": PLAYGROUND,
     }
     values.update(overrides)
@@ -79,7 +80,7 @@ class TestGuard:
     @pytest.mark.parametrize("host", ["platform.stackin.io", "api.stackin.io"])
     def test_stackin_is_never_allowed(self, host: str) -> None:
         with pytest.raises(TargetRefused, match="denied"):
-            check_target(base_settings(api_url=f"https://{host}", allowed_hosts=[host], web_url=None))
+            check_target(base_settings(api_url=f"https://{host}", allowed_hosts=[host], shared_hosts=[CLOUD], web_url=None))
 
     def test_user_denylist_wins_over_allowlist(self) -> None:
         with pytest.raises(TargetRefused):
@@ -316,7 +317,7 @@ class TestClientPolicy:
     def test_subdomain_of_a_shared_instance_is_scoped(self) -> None:
         host = f"api.{CLOUD}"
         with pytest.raises(TargetRefused, match="shared instance"):
-            check_target(base_settings(api_url=f"https://{host}", allowed_hosts=[host], web_url=None))
+            check_target(base_settings(api_url=f"https://{host}", allowed_hosts=[host], shared_hosts=[CLOUD], web_url=None))
 
 
 class TestRedact:
