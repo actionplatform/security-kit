@@ -94,6 +94,7 @@ class Settings(BaseSettings):
     allowed_hosts: list[str] = Field(min_length=1)
     denied_hosts: list[str] = Field(default_factory=list)
     throwaway_hosts: list[str] = Field(default_factory=list)
+    shared_hosts: list[str] = Field(default_factory=list)
     org_scope: str | None = None
     sandbox_project: str = SANDBOX_PROJECT
     sandbox_team: str | None = None

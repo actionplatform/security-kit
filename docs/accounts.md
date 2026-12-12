@@ -6,11 +6,12 @@ The kit never creates an account, an invitation or a token. Everything below is 
 
 | Variable | Value |
 |---|---|
-| `KIT_API_URL` | `https://cloud.actionplatform.io` for the playground, or a dev/staging API |
+| `KIT_API_URL` | the hosted platform URL for the playground, or a dev/staging API |
 | `KIT_WEB_URL` | the web app's URL (HTTP hardening, CSRF and redirect cases skip without it) |
 | `KIT_ENVIRONMENT` | `cloud`, `staging`, `dev` or `local` |
-| `KIT_ALLOWED_HOSTS` | JSON list of every host the run may reach, e.g. `["cloud.actionplatform.io"]` |
-| `KIT_ORG_SCOPE` | required on `cloud.actionplatform.io`: `e301bf93-346f-471a-88be-2fd50d50ce74` (`actionplatform-playground`), the only organization the kit accepts there |
+| `KIT_ALLOWED_HOSTS` | JSON list of every host the run may reach, e.g. `["platform.example.com"]` |
+| `KIT_SHARED_HOSTS` | JSON list of hosts that are shared instances; the kit treats each as the playground and applies the scope guard |
+| `KIT_ORG_SCOPE` | required on a shared host: `e301bf93-346f-471a-88be-2fd50d50ce74` (`actionplatform-playground`), the only organization the kit accepts there |
 | `KIT_SANDBOX_PROJECT` | defaults to `pentest-sandbox` |
 | `KIT_SANDBOX_TEAM` | id of the team that owns the sandbox project; the maintainer creates it and seats the role accounts in it |
 | `KIT_MAX_REQUESTS` | hard request cap per run, default 1500, at most 5000 |

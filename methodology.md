@@ -30,4 +30,4 @@ Findings carry action-platform's labels: `risk:critical|high|medium|low` and one
 
 ## Throwaway targets
 
-A disposable target is a local `docker compose` of action-platform or a scaffolded app on a scratch instance, listed in `KIT_THROWAWAY_HOSTS`. Never `cloud.actionplatform.io`, never Stackin: the guard refuses both for throwaway runs. Nuclei runs there too, for example `nuclei -u <throwaway> -tags exposure,misconfig,tech -rl 5`.
+A disposable target is a local `docker compose` of action-platform or a scaffolded app on a scratch instance, listed in `KIT_THROWAWAY_HOSTS`. Never a host in `KIT_SHARED_HOSTS`, never Stackin: the guard refuses both for throwaway runs. Nuclei runs there too, for example `nuclei -u <throwaway> -tags exposure,misconfig,tech -rl 5`.
