@@ -50,3 +50,7 @@ def short_name(ctx: Context) -> Outcome:
 ## Findings in action-platform
 
 A case that finds a real gap does not get a workaround here. Report it privately (a draft security advisory on actionplatform/action-platform, never a public issue) as described in [SECURITY.md](SECURITY.md), then keep the case failing (or baseline it with a reason and an expiry) until the fix ships.
+
+## No AI references
+
+Never mention AI or AI tools in commit messages, pull request or issue text, code, comments, documentation, templates or skills: no Claude, Claude Code, Codex, Gemini, ChatGPT, Copilot, no `Co-Authored-By` trailer for an AI, no "Generated with", no "AI-assisted" badge.
