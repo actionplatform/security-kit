@@ -8,3 +8,4 @@
 - [ ] No real deploy, release or merge; shared-instance requests stay inside the sandbox project
 - [ ] No token, password or finding detail in the diff, the PR or its logs
 - [ ] `ruff`, `mypy`, `lint-imports` and `pytest --cov` pass locally
+- [ ] No reference to AI or AI tools in commits, this text, code, comments or docs (no Claude, Codex, Gemini, ChatGPT, Copilot, no AI Co-Authored-By, no "Generated with")
