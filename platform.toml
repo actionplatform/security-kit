@@ -12,3 +12,8 @@ repo = "actionplatform/security-kit"
 [release]
 strategy = "semver"
 changelog = "conventional"
+
+[[scopes]]
+name = "prod"
+kind = "library"
+criticality = "high"
