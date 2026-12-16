@@ -14,6 +14,6 @@ strategy = "semver"
 changelog = "conventional"
 
 [[scopes]]
-name = "prod"
+name = "library-production"
 kind = "library"
-criticality = "high"
+criticality = "medium"
