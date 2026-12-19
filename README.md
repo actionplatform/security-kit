@@ -28,6 +28,7 @@ Authenticated, read-only security tests for the Action Platform: the library, `a
 ```bash
 poetry install
 poetry run seckit list                              # the cases, no settings needed
+poetry run seckit list --project action-ci-php      # the cases of another project (default: action-platform)
 poetry run seckit check                             # target against the guards, then /api/version
 poetry run seckit setup --i-understand-this-writes  # create the sandbox project
 poetry run seckit run --dry-run                     # the plan: target, scope, accounts found, cases; no network
@@ -35,7 +36,7 @@ poetry run seckit run --fail-on high                # reports/seckit-<time>.json
 poetry run seckit teardown --i-understand-this-writes
 ```
 
-Selection: `--id`, `--category`, `--severity`. A finding at or above `--fail-on` exits 1; an error exits 2; a refused target exits 3. Accepted risks go in [baseline.toml](baseline.toml) with a reason and an expiry date, after which the finding counts again.
+Every project has its own cases, fixtures and docs; `--project action-platform|action-ci-php` picks one (setup and teardown are action-platform only). Selection: `--id`, `--category`, `--severity`. A finding at or above `--fail-on` exits 1; an error exits 2; a refused target exits 3. Accepted risks go in [baseline.toml](baseline.toml) with a reason and an expiry date, after which the finding counts again.
 
 The JSON report has a versioned schema (`schema_version`), counts per category, and per case the status, the severity (`risk:critical|high|medium|low`, as on action-platform's security issues), the `sec:` class, what "secure" means, the references, and the redacted evidence.
 
@@ -49,13 +50,14 @@ All settings are `KIT_*` environment variables; [docs/accounts.md](docs/accounts
 
 ```
 src/security_kit/
-  core/        settings, guards, request policy, HTTP client, redaction, models, registry, reports, baseline, sinkhole
-  fixtures/    accounts, the fixture world, the permission model, shared probes, sandbox setup
-  cases/       default cases, one module per family; modules never import each other
-  throwaway/   state-changing and payload cases, never in the default run
-  runner/      engine and the `seckit` CLI
-tests/         a fake platform, a secure and a vulnerable scenario per case, core and CLI tests
-docs/          accounts, references, one page per case family
+  core/                          settings, guards, request policy, HTTP client, redaction, models, registry, reports, baseline, sinkhole
+  runner/                        engine and the `seckit` CLI
+  projects/action_platform/      fixtures (accounts, world, permission model, probes, sandbox setup), cases (one module per family), throwaway
+  projects/action_ci_php/        fixtures (web login, CSRF token, cookies), cases: auth, browser, csrf, exposure, webhook
+tests/action_platform/           a fake platform, a secure and a vulnerable scenario per case, core and CLI tests
+tests/action_ci_php/             a fake CI with one switchable flaw per case
+docs/cases/<project>/            one page per case family
+docs/                            accounts, references
 ```
 
-`.importlinter` enforces `runner → cases | throwaway → fixtures → core`. Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Reporting what the kit finds: [SECURITY.md](SECURITY.md).
+`.importlinter` enforces `runner → projects → core`, projects independent of each other, and `cases | throwaway → fixtures` inside a project. Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Reporting what the kit finds: [SECURITY.md](SECURITY.md).

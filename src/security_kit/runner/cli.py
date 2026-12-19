@@ -8,26 +8,30 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from pydantic import ValidationError
+from pydantic import JsonValue, ValidationError
 
 from security_kit import __version__
 from security_kit.core.baseline import load_baseline
+from security_kit.core.errors import Unavailable
 from security_kit.core.guard import TargetRefused, check_target, host_of, scoped_target
 from security_kit.core.http import Client
-from security_kit.core.models import CaseResult, Category, Severity, Target
+from security_kit.core.models import CaseResult, Category, Report, Severity, Target
 from security_kit.core.redact import Redactor
-from security_kit.core.registry import Registered
+from security_kit.core.registry import Registered, Registry
 from security_kit.core.report import EXIT_ERRORS, build_report, exit_code, to_json, to_markdown
 from security_kit.core.scope import OutOfScope
 from security_kit.core.settings import OrgAccounts, Settings
 from security_kit.core.sinkhole import Sinkhole
-from security_kit.fixtures.accounts import Accounts, Unavailable
-from security_kit.fixtures.context import Context
-from security_kit.fixtures.model import Role
-from security_kit.fixtures.setup import Provisioner
-from security_kit.fixtures.snapshot import OrgSnapshot, OrgState, RestoreFailed
-from security_kit.fixtures.world import discover
-from security_kit.runner.engine import load_cases, registry, run_all
+from security_kit.projects.action_ci_php.fixtures import accounts as ci_accounts
+from security_kit.projects.action_ci_php.fixtures.context import Context as CiContext
+from security_kit.projects.action_ci_php.fixtures.context import registry as ci_registry
+from security_kit.projects.action_platform.fixtures.accounts import Accounts
+from security_kit.projects.action_platform.fixtures.context import Context
+from security_kit.projects.action_platform.fixtures.model import Role
+from security_kit.projects.action_platform.fixtures.setup import Provisioner
+from security_kit.projects.action_platform.fixtures.snapshot import OrgSnapshot, OrgState, RestoreFailed
+from security_kit.projects.action_platform.fixtures.world import discover
+from security_kit.runner.engine import DEFAULT_PROJECT, PROJECTS, load_cases, registry, run_all
 
 EXIT_REFUSED = 3
 THROWAWAY_ACK = "--i-understand-this-is-throwaway"
@@ -54,6 +58,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     def selection(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--project", choices=sorted(PROJECTS), default=DEFAULT_PROJECT, help="the project under test")
         p.add_argument("--id", action="append", default=[], help="run only this case id (repeatable)")
         p.add_argument("--category", action="append", default=[], choices=[c.value for c in Category])
         p.add_argument("--severity", choices=[s.value for s in Severity], help="only cases at or above this severity")
@@ -74,7 +79,8 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument(THROWAWAY_ACK, dest="ack_throwaway", action="store_true")
     run.add_argument(ORG_WRITES_ACK, dest="ack_org_writes", action="store_true")
 
-    sub.add_parser("check", help="check the target against the allowlist and the production denylist")
+    check = sub.add_parser("check", help="check the target against the allowlist and the production denylist")
+    check.add_argument("--project", choices=sorted(PROJECTS), default=DEFAULT_PROJECT)
 
     setup = sub.add_parser("setup", help="create the sandbox project in the scoped organization")
     setup.add_argument(WRITES_ACK, dest="ack_writes", action="store_true")
@@ -88,7 +94,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _select(args: argparse.Namespace) -> list[Registered[Context]]:
-    load_cases()
+    load_cases(args.project)
     return registry.select(
         ids=args.id,
         categories=[Category(c) for c in args.category],
@@ -97,7 +103,21 @@ def _select(args: argparse.Namespace) -> list[Registered[Context]]:
     )
 
 
-def _print_cases(selected: Sequence[Registered[Context]]) -> None:
+def _select_ci(args: argparse.Namespace) -> list[Registered[CiContext]]:
+    load_cases(args.project)
+    return _choose(ci_registry, args)
+
+
+def _choose[C](found: Registry[C], args: argparse.Namespace) -> list[Registered[C]]:
+    return found.select(
+        ids=args.id,
+        categories=[Category(c) for c in args.category],
+        min_severity=Severity(args.severity) if args.severity else None,
+        throwaway=args.throwaway,
+    )
+
+
+def _print_cases[C](selected: Sequence[Registered[C]]) -> None:
     for r in selected:
         m = r.meta
         flag = "" if m.safe_by_default else " [throwaway]"
@@ -116,7 +136,71 @@ def _progress(result: CaseResult) -> None:
     print(f"{result.status.value:<5} {result.meta.id:<34} {result.detail[:110]}", flush=True)
 
 
+def _report(
+    args: argparse.Namespace,
+    settings: Settings,
+    results: list[CaseResult],
+    version: JsonValue,
+    started: datetime,
+    warnings: list[str],
+) -> Report:
+    report = build_report(
+        results,
+        target=Target(
+            api_host=host_of(str(settings.api_url)),
+            web_host=host_of(str(settings.web_url)) if settings.web_url else None,
+            environment=settings.environment,
+            api_version=version,
+        ),
+        started_at=started,
+        finished_at=datetime.now(UTC),
+        selection={"ids": args.id, "categories": args.category, "severity": [args.severity] if args.severity else []},
+        fail_on=Severity(args.fail_on),
+        warnings=warnings,
+    )
+    args.report_dir.mkdir(parents=True, exist_ok=True)
+    stamp = started.strftime("%Y%m%dT%H%M%SZ")
+    (args.report_dir / f"seckit-{stamp}.json").write_text(to_json(report), encoding="utf-8")
+    (args.report_dir / f"seckit-{stamp}.md").write_text(to_markdown(report), encoding="utf-8")
+    t = report.totals
+    print(
+        f"pass {t.passed} fail {t.failed} accepted {t.accepted} skip {t.skipped} error {t.error}; reports in {args.report_dir}/seckit-{stamp}.*"
+    )
+    return report
+
+
+def _run_ci(args: argparse.Namespace) -> int:
+    selected = _select_ci(args)
+    if args.list:
+        _print_cases(selected)
+        return 0
+    settings = _settings()
+    hosts = check_target(settings, throwaway=args.throwaway, acknowledged=args.ack_throwaway)
+    if args.dry_run:
+        print(f"target {', '.join(hosts)} ({settings.environment}); nothing will be sent")
+        print(f"at most {settings.max_requests} requests, {settings.requests_per_second}/s")
+        print(f"accounts: {', '.join(sorted(settings.accounts)) or 'none'}")
+        _print_cases(selected)
+        return 0
+    redactor = Redactor()
+    for canary in settings.canaries:
+        redactor.register(canary.get_secret_value())
+    client = Client(settings, redactor)
+    client.policy.throwaway = args.throwaway
+    baseline = load_baseline(args.baseline, date.today())
+    started = datetime.now(UTC)
+    try:
+        ctx = CiContext(settings, client, ci_accounts.Accounts(client, settings), redactor)
+        results = run_all(ctx, selected, baseline, _progress)
+    finally:
+        client.close()
+    report = _report(args, settings, results, None, started, list(baseline.warnings))
+    return exit_code(report)
+
+
 def _run(args: argparse.Namespace) -> int:
+    if args.project == "action-ci-php":
+        return _run_ci(args)
     selected = _select(args)
     if args.list:
         _print_cases(selected)
@@ -162,28 +246,7 @@ def _run(args: argparse.Namespace) -> int:
             client.close()
     for line in restored:
         print(f"restored {line}")
-    report = build_report(
-        results,
-        target=Target(
-            api_host=host_of(str(settings.api_url)),
-            web_host=host_of(str(settings.web_url)) if settings.web_url else None,
-            environment=settings.environment,
-            api_version=version,
-        ),
-        started_at=started,
-        finished_at=datetime.now(UTC),
-        selection={"ids": args.id, "categories": args.category, "severity": [args.severity] if args.severity else []},
-        fail_on=Severity(args.fail_on),
-        warnings=[*world.notes, *baseline.warnings],
-    )
-    args.report_dir.mkdir(parents=True, exist_ok=True)
-    stamp = started.strftime("%Y%m%dT%H%M%SZ")
-    (args.report_dir / f"seckit-{stamp}.json").write_text(to_json(report), encoding="utf-8")
-    (args.report_dir / f"seckit-{stamp}.md").write_text(to_markdown(report), encoding="utf-8")
-    t = report.totals
-    print(
-        f"pass {t.passed} fail {t.failed} accepted {t.accepted} skip {t.skipped} error {t.error}; reports in {args.report_dir}/seckit-{stamp}.*"
-    )
+    report = _report(args, settings, results, version, started, [*world.notes, *baseline.warnings])
     if restore_error is not None:
         return EXIT_ERRORS
     return exit_code(report)
@@ -214,15 +277,16 @@ def _plan(settings: Settings, hosts: Sequence[str], selected: Sequence[Registere
     return 0
 
 
-def _check() -> int:
+def _check(project: str) -> int:
     settings = _settings()
     hosts = check_target(settings)
     client = Client(settings, Redactor())
     try:
-        reply = client.request("GET", "/api/version")
+        probe = "/session/login" if project == "action-ci-php" else "/api/version"
+        reply = client.request("GET", probe)
     finally:
         client.close()
-    print(f"allowed: {', '.join(hosts)}; /api/version HTTP {reply.status} {reply.text[:120]}")
+    print(f"allowed: {', '.join(hosts)}; {probe} HTTP {reply.status} {reply.text[:120]}")
     return 0 if reply.ok else EXIT_ERRORS
 
 
@@ -262,12 +326,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         if args.command == "list":
-            _print_cases(_select(args))
+            if args.project == "action-ci-php":
+                _print_cases(_select_ci(args))
+            else:
+                _print_cases(_select(args))
             return 0
         if args.command == "run":
             return _run(args)
         if args.command == "check":
-            return _check()
+            return _check(args.project)
         if args.command in ("setup", "teardown"):
             return _setup(args, teardown=args.command == "teardown")
         return _sinkhole(args)
