@@ -42,10 +42,10 @@ class Accounts:
 
     def who(self, role: str) -> Identity:
         if role not in self._identities:
-            self._identities[role] = self._sign_in(role)
+            self._identities[role] = self.sign_in(role)
         return self._identities[role]
 
-    def _sign_in(self, role: str) -> Identity:
+    def sign_in(self, role: str) -> Identity:
         email, password = self.credentials(role)
         page = self.client.request("GET", LOGIN)
         token = csrf_of(page)

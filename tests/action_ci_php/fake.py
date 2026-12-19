@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import secrets
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import httpx
 
@@ -19,6 +19,7 @@ HARDENING = {
     "strict-transport-security": "max-age=31536000",
 }
 PRIVATE = re.compile(r"^/($|project/|build/|user/|group/|secret/)")
+EXPOSED = {"/.env", "/composer.json", "/runtime/php-censor.sqlite", "/app/config.yml", "/.git/config", "/phpinfo.php"}
 
 
 class FakeCi:
@@ -26,18 +27,28 @@ class FakeCi:
         self.flaws = flaws
         self.sessions: dict[str, dict[str, str]] = {}
         self.created: list[str] = []
+        self._origin = ""
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         url = urlsplit(str(request.url))
         path, query = url.path, parse_qs(url.query)
         session_id = self._cookie(request, "PHPSESSID")
         session = self.sessions.get(session_id or "")
+        self._origin = request.headers.get("origin", "")
 
         if path == "/session/login":
             return self._login(request, query, session_id, session)
+        if path == "/session/logout":
+            if "logout" not in self.flaws:
+                self.sessions.pop(session_id or "", None)
+            return self._redirect("/session/login")
+        if request.method == "TRACE" and "methods" in self.flaws:
+            return httpx.Response(200, text="TRACE echo")
+        if request.method != "GET" and request.method != "POST":
+            return httpx.Response(405, text="method not allowed")
         if path.startswith("/webhook/"):
             return self._webhook(request)
-        if path in {"/.env", "/composer.json", "/runtime/php-censor.sqlite", "/app/config.yml"}:
+        if path in EXPOSED:
             return self._file(path)
         if path.startswith("/session/") or not PRIVATE.match(path):
             return self._not_found(path)
@@ -59,6 +70,9 @@ class FakeCi:
         found = dict(HARDENING)
         if "headers" in self.flaws:
             found = {}
+        if "cors" in self.flaws:
+            found["access-control-allow-origin"] = self._origin
+            found["access-control-allow-credentials"] = "true"
         if "banner" in self.flaws:
             found["x-powered-by"] = "PHP/8.4.1"
         return found
@@ -100,6 +114,9 @@ class FakeCi:
         accounts = {ADMIN[0]: (ADMIN[1], "admin"), USER[0]: (USER[1], "user")}
         known = accounts.get(fields.get("email", ""))
         if known is None or known[0] != fields.get("password"):
+            held["fails"] = str(int(held.get("fails", "0")) + 1)
+            if "throttle" not in self.flaws and int(held["fails"]) > 3:
+                return self._page("slow down", 429)
             if "enumerate" in self.flaws and known is not None:
                 return self._page('<form class="bad-password"></form>', 200)
             return self._page('<form class="failed"><input value=""></form>', 200)
@@ -111,6 +128,8 @@ class FakeCi:
         role = session.get("role")
         if role is None:
             return self._redirect("/session/login")
+        if "'" in unquote(path) and "sqlerr" in self.flaws:
+            return httpx.Response(500, text="SQLSTATE[42000]: Syntax error")
         destructive = path.startswith(("/project/delete", "/user/", "/group/"))
         if destructive and role != "admin" and "authz" not in self.flaws:
             return self._page("forbidden", 403)

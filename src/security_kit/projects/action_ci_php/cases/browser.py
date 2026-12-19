@@ -75,3 +75,43 @@ def reflection(ctx: Context) -> Outcome:
     if echoed:
         return failed("the marker comes back as markup in " + ", ".join(r.exchange.url for r in echoed), echoed)
     return passed("the marker is absent or escaped in every answer", replies)
+
+
+@case(
+    CaseMeta(
+        id="CIPHP-HTTP-METHODS",
+        title="TRACE is off and anonymous writes are refused",
+        category=Category.http,
+        severity=Severity.low,
+        sec=SecClass.infra,
+        secure_when="TRACE answers 4xx or 501, and an anonymous PUT or DELETE never answers 2xx",
+        references=("WSTG-CONF-06", "OWASP CS: HTTP Headers"),
+    )
+)
+def methods(ctx: Context) -> Outcome:
+    replies = [ctx.client.request(m, "/", ANONYMOUS, retry=False) for m in ("TRACE", "PUT", "DELETE")]
+    bad = [r for r in replies if 200 <= r.status < 300]
+    if bad:
+        return failed("answered 2xx: " + ", ".join(f"{r.exchange.method} -> {r.status}" for r in bad), bad)
+    return passed("TRACE, PUT and DELETE are refused", replies)
+
+
+@case(
+    CaseMeta(
+        id="CIPHP-HTTP-CORS",
+        title="No foreign origin is allowed to read authenticated answers",
+        category=Category.http,
+        severity=Severity.medium,
+        sec=SecClass.infra,
+        secure_when="a request from a foreign Origin gets no Access-Control-Allow-Origin, or neither a wildcard nor that origin with credentials",
+        references=("WSTG-CLNT-07", "OWASP CS: HTML5 Security"),
+    )
+)
+def cors(ctx: Context) -> Outcome:
+    origin = "https://seckit-foreign.example"
+    reply = ctx.client.request("GET", LOGIN, ANONYMOUS, headers={"origin": origin})
+    allowed = reply.headers.get("access-control-allow-origin", "")
+    credentials = reply.headers.get("access-control-allow-credentials", "").lower() == "true"
+    if allowed == "*" or (allowed == origin and credentials):
+        return failed(f"Access-Control-Allow-Origin {allowed!r}, credentials {credentials}", [reply])
+    return passed("no foreign origin is trusted with credentials", [reply])

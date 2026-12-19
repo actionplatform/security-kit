@@ -12,5 +12,10 @@ FLAWS: dict[str, frozenset[str]] = {
     "CIPHP-SECRETS-FILES": frozenset({"files"}),
     "CIPHP-CSRF-POST": frozenset({"csrf"}),
     "CIPHP-AUTHZ-ADMIN": frozenset({"authz"}),
+    "CIPHP-AUTH-LOGOUT": frozenset({"logout"}),
+    "CIPHP-AUTH-THROTTLE": frozenset({"throttle"}),
+    "CIPHP-HTTP-METHODS": frozenset({"methods"}),
+    "CIPHP-HTTP-CORS": frozenset({"cors"}),
+    "CIPHP-INPUT-ERRORS": frozenset({"sqlerr"}),
     "CIPHP-WEBHOOK-UNSIGNED": frozenset({"webhook"}),
 }

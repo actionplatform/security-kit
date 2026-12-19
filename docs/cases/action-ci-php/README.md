@@ -6,5 +6,5 @@ Accounts are provisioned by hand and passed as `KIT_ACCOUNTS__ADMIN__EMAIL`, `KI
 
 | Family | Cases |
 |---|---|
-| [auth](auth.md) | anonymous access, login enumeration, session cookie, session fixation |
-| [http](http.md) | hardening headers, reflected markup, CSRF, administrator-only routes, webhooks, exposed files |
+| [auth](auth.md) | anonymous access, login enumeration, session cookie, session fixation, logout, login throttling |
+| [http](http.md) | hardening headers, methods, CORS, reflected markup, hostile ids, CSRF, administrator-only routes, webhooks, exposed files |

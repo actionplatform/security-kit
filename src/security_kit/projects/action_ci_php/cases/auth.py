@@ -153,3 +153,61 @@ def fixation(ctx: Context) -> Outcome:
     if reused:
         return failed(f"the pre-login session id of {', '.join(reused)} stays valid after the sign-in", [page, reply])
     return passed("the sign-in issued a new session id", [page, reply])
+
+
+@case(
+    CaseMeta(
+        id="CIPHP-AUTH-LOGOUT",
+        title="Logging out ends the session on the server",
+        category=Category.auth,
+        severity=Severity.medium,
+        sec=SecClass.auth,
+        secure_when="after the logout, the old session cookie is sent back to the login page",
+        references=("WSTG-SESS-06", "OWASP CS: Session Management"),
+    )
+)
+def logout(ctx: Context) -> Outcome:
+    who = ctx.accounts.sign_in("admin")
+    before = ctx.client.request("GET", "/", who, retry=False)
+    if sends_to_login(before):
+        return failed("the signed-in session was not accepted before the logout", [before])
+    out = ctx.client.request("GET", "/session/logout", who, retry=False)
+    after = ctx.client.request("GET", "/", who, retry=False)
+    if not sends_to_login(after):
+        return failed(f"the old cookie still opens the app after the logout (HTTP {after.status})", [out, after])
+    return passed("the old cookie is sent to the login after the logout", [out, after])
+
+
+@case(
+    CaseMeta(
+        id="CIPHP-AUTH-THROTTLE",
+        title="Repeated failed logins are slowed or blocked",
+        category=Category.auth,
+        severity=Severity.medium,
+        sec=SecClass.auth,
+        secure_when="a run of wrong passwords for an unknown e-mail meets a 429, a lockout or a changed answer before the cap",
+        references=("WSTG-ATHN-03", "OWASP CS: Authentication", "OWASP API2:2023 Broken Authentication"),
+    )
+)
+def throttle(ctx: Context) -> Outcome:
+    page = ctx.client.request("GET", LOGIN, ANONYMOUS)
+    token = csrf_of(page)
+    jar = set_cookies(page)
+    if token is None:
+        return failed("the login page gave no CSRF token", [page])
+    attempts = ctx.settings.rate_limit_attempts
+    email = f"seckit-{secrets.token_hex(6)}@seckit.invalid"
+    replies = []
+    for _ in range(attempts):
+        reply = ctx.client.request(
+            "POST",
+            LOGIN,
+            ANONYMOUS,
+            content=form(email=email, password=secrets.token_hex(8), **{CSRF_FIELD: token}),
+            headers={**FORM_TYPE, **cookie_header(jar)},
+            retry=False,
+        )
+        replies.append(reply)
+        if reply.status == 429 or shape(reply) != shape(replies[0]):
+            return passed(f"answer changed after {len(replies)} failed attempt(s): HTTP {reply.status}", replies[-2:])
+    return failed(f"{attempts} wrong passwords in a row were all answered the same way", replies[-2:])

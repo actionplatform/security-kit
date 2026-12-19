@@ -18,6 +18,13 @@ PATHS = (
     "/.php-censor.yml",
     "/vendor/autoload.php",
     "/docker-compose.yml",
+    "/.git/config",
+    "/phpinfo.php",
+    "/info.php",
+    "/adminer.php",
+    "/vendor/composer/installed.json",
+    "/runtime/logs/error.log",
+    "/Makefile",
 )
 
 
