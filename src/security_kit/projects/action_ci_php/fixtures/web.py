@@ -12,7 +12,7 @@ CSRF_HEADER = "x-csrf-token"
 FORM_TYPE = {"content-type": "application/x-www-form-urlencoded"}
 _CSRF_INPUT = re.compile(r'name="_csrf"\s+value="([^"]+)"|value="([^"]+)"\s+name="_csrf"')
 _CSRF_META = re.compile(r'<meta\s+name="csrf-token"\s+content="([^"]+)"')
-_VALUE = re.compile(r'value="[^"]*"')
+_VALUE = re.compile(r'(value|content)="[^"]*"')
 REDIRECTS = frozenset({301, 302, 303, 307, 308})
 
 
@@ -44,7 +44,7 @@ def form(**fields: str) -> bytes:
 
 def shape(reply: Reply) -> tuple[int, str, str]:
     """What a login answer looks like with every field value blanked, so two answers compare on structure."""
-    return reply.status, reply.headers.get("location", ""), _VALUE.sub('value=""', reply.text)
+    return reply.status, reply.headers.get("location", ""), _VALUE.sub(r'\1=""', reply.text)
 
 
 def location(reply: Reply) -> str:

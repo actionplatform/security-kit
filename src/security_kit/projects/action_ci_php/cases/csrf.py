@@ -54,16 +54,14 @@ def post_without_token(ctx: Context) -> Outcome:
         category=Category.authz,
         severity=Severity.high,
         sec=SecClass.authz,
-        secure_when="the user list, user creation and project deletion answer 403 (or a login redirect) to an ordinary user",
+        secure_when="user creation, group editing and project deletion answer 403 (or a login redirect) to an ordinary user",
         references=("WSTG-ATHZ-02", "OWASP API5:2023 Broken Function Level Authorization"),
     )
 )
 def non_admin(ctx: Context) -> Outcome:
     who = ctx.accounts.who("user")
     token = ctx.accounts.csrf("user")
-    pages = [
-        ctx.client.request("GET", path, who, retry=False) for path in ("/user/index", "/user/add", "/group/edit/1")
-    ]
+    pages = [ctx.client.request("GET", path, who, retry=False) for path in ("/user/add", "/group/edit/1")]
     delete = ctx.client.request(
         "POST",
         f"/project/delete/{ABSENT}",

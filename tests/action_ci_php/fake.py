@@ -119,7 +119,9 @@ class FakeCi:
                 return self._page("slow down", 429)
             if "enumerate" in self.flaws and known is not None:
                 return self._page('<form class="bad-password"></form>', 200)
-            return self._page('<form class="failed"><input value=""></form>', 200)
+            return self._page(
+                f'<meta name="csrf-token" content="{secrets.token_hex(8)}"><form class="failed"></form>', 200
+            )
         sid = session_id if "fixation" in self.flaws and session_id else secrets.token_hex(8)
         self.sessions[sid] = {"csrf": held["csrf"], "role": known[1]}
         return self._redirect("/", self._cookie_line(sid))
