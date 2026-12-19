@@ -10,7 +10,7 @@ from security_kit.core.models import CATEGORY_ORDER, CaseMeta, Category, Outcome
 
 C = TypeVar("C")
 
-THROWAWAY_PACKAGE = "security_kit.throwaway"
+THROWAWAY_PACKAGE = ".throwaway."
 
 
 @dataclass(frozen=True)
@@ -27,7 +27,7 @@ class Registry(Generic[C]):
     def add(self, meta: CaseMeta, run: Callable[[C], Outcome], module: str) -> None:
         if meta.id in self._cases:
             raise ValueError(f"case {meta.id} is registered twice")
-        throwaway = module.startswith(THROWAWAY_PACKAGE)
+        throwaway = THROWAWAY_PACKAGE in f"{module}."
         if throwaway == meta.safe_by_default:
             raise ValueError(f"{meta.id}: cases in throwaway/ and only those set safe_by_default=False")
         self._cases[meta.id] = Registered(meta, run, module)

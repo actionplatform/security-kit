@@ -3,30 +3,42 @@
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import pkgutil
 import time
 from collections.abc import Callable, Sequence
 from types import ModuleType
 
 from security_kit.core.baseline import Baseline
+from security_kit.core.context import RunContext
+from security_kit.core.errors import Unavailable
 from security_kit.core.models import CaseResult, Outcome, Status
 from security_kit.core.registry import Registered
 from security_kit.core.scope import BudgetExhausted, OutOfScope
-from security_kit.fixtures.accounts import Unavailable
-from security_kit.fixtures.context import Context, registry
+from security_kit.projects.action_platform.fixtures.context import registry
 
-PACKAGES = ("security_kit.cases", "security_kit.throwaway")
-
-
-def load_cases() -> None:
-    for name in PACKAGES:
-        package: ModuleType = importlib.import_module(name)
-        for module in pkgutil.iter_modules(package.__path__):
-            importlib.import_module(f"{name}.{module.name}")
+PROJECTS = {
+    "action-platform": "security_kit.projects.action_platform",
+    "action-ci-php": "security_kit.projects.action_ci_php",
+}
+DEFAULT_PROJECT = "action-platform"
+FAMILIES = ("cases", "throwaway")
 
 
-def run_one(
-    ctx: Context, registered: Registered[Context], baseline: Baseline, clock: Callable[[], float] = time.monotonic
+def load_cases(project: str | None = None) -> None:
+    chosen = [PROJECTS[project]] if project else list(PROJECTS.values())
+    for root in chosen:
+        for family in FAMILIES:
+            name = f"{root}.{family}"
+            if importlib.util.find_spec(name) is None:
+                continue
+            package: ModuleType = importlib.import_module(name)
+            for module in pkgutil.iter_modules(package.__path__):
+                importlib.import_module(f"{name}.{module.name}")
+
+
+def run_one[C: RunContext](
+    ctx: C, registered: Registered[C], baseline: Baseline, clock: Callable[[], float] = time.monotonic
 ) -> CaseResult:
     started = clock()
     try:
@@ -51,9 +63,9 @@ def run_one(
     )
 
 
-def run_all(
-    ctx: Context,
-    selected: Sequence[Registered[Context]],
+def run_all[C: RunContext](
+    ctx: C,
+    selected: Sequence[Registered[C]],
     baseline: Baseline,
     progress: Callable[[CaseResult], None] | None = None,
 ) -> list[CaseResult]:

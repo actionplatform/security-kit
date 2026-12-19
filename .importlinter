@@ -4,17 +4,38 @@ root_packages =
 include_external_packages = False
 
 [importlinter:contract:layers]
-name = runner -> cases | throwaway -> fixtures -> core, never upwards
+name = runner -> projects -> core, never upwards
 type = layers
 layers =
     security_kit.runner
-    security_kit.cases | security_kit.throwaway
-    security_kit.fixtures
+    security_kit.projects
     security_kit.core
+
+[importlinter:contract:projects-independent]
+name = projects never import each other
+type = independence
+modules =
+    security_kit.projects.action_platform
+    security_kit.projects.action_ci_php
+
+[importlinter:contract:action-platform-layers]
+name = action-platform: cases | throwaway -> fixtures, never upwards
+type = layers
+layers =
+    security_kit.projects.action_platform.cases | security_kit.projects.action_platform.throwaway
+    security_kit.projects.action_platform.fixtures
+
+[importlinter:contract:action-ci-php-layers]
+name = action-ci-php: cases -> fixtures, never upwards
+type = layers
+layers =
+    security_kit.projects.action_ci_php.cases
+    security_kit.projects.action_ci_php.fixtures
 
 [importlinter:contract:cases-independent]
 name = case modules never import each other
 type = independence
 modules =
-    security_kit.cases.*
-    security_kit.throwaway.*
+    security_kit.projects.action_platform.cases.*
+    security_kit.projects.action_platform.throwaway.*
+    security_kit.projects.action_ci_php.cases.*

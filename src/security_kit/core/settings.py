@@ -115,6 +115,8 @@ class Settings(BaseSettings):
     tokens: LimitedTokens = Field(default_factory=LimitedTokens)
     ids_a: WorldIds = Field(default_factory=WorldIds)
     ids_b: WorldIds = Field(default_factory=WorldIds)
+    accounts: dict[str, Account] = Field(default_factory=dict)
+    named_ids: dict[str, str] = Field(default_factory=dict)
 
     sweep_job_id: str | None = None
     outsider_email: str | None = None

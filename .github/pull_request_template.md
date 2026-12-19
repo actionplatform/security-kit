@@ -3,7 +3,7 @@
 ## Checklist
 
 - [ ] Default cases stay safe by default: no lasting change on a secure target, nothing destructive on a vulnerable one; anything else lives in `throwaway/`
-- [ ] Every new or changed case has a secure-target PASS test and a vulnerable-target FAIL test in `tests/scenarios.py`
+- [ ] Every new or changed case has a secure-target PASS test and a vulnerable-target FAIL test in `tests/<project>/scenarios.py`
 - [ ] Every case cites its WSTG section or OWASP Cheat Sheet, and the action-platform issue it guards when it is a regression
 - [ ] No real deploy, release or merge; shared-instance requests stay inside the sandbox project
 - [ ] No token, password or finding detail in the diff, the PR or its logs

@@ -189,6 +189,7 @@ class Client:
             except httpx.TransportError as e:
                 response, error = None, type(e).__name__
             elapsed = int((self._clock() - started) * 1000)
+            self._http.cookies.clear()
             self.sent += 1
             last = attempt == attempts - 1
             if response is not None and (response.status_code not in RETRYABLE or last):

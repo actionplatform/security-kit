@@ -42,8 +42,8 @@ def short_name(ctx: Context) -> Outcome:
 
 3. Choose bodies that change nothing for a caller who is allowed: an invalid field, a `seckit-absent-*` id from `absent()`, a dry run. Never `dry_run: false`, never a real approval decision; the client refuses both outside throwaway runs.
 4. Cross-tenant probes pass `cross_tenant=True` and only read.
-5. Add the secure and the vulnerable behaviour to `tests/scenarios.py` (`@scenario("FAMILY-SHORT-NAME")`). `test_every_case_has_a_scenario` fails until you do.
-6. Add the case's row to `docs/cases/<family>.md`. `test_every_case_is_documented_in_its_family` fails until you do.
+5. Add the secure and the vulnerable behaviour to `tests/<project>/scenarios.py` (`@scenario("FAMILY-SHORT-NAME")` for action-platform, a `FLAWS` entry for action-ci-php). `test_every_case_has_a_scenario` fails until you do.
+6. Add the case's row to `docs/cases/<project>/<family>.md`. `test_every_case_is_documented_in_its_family` fails until you do.
 
 `safe_by_default=True` (the default) allows `side_effects` `none`, `cleanup` (it creates something and removes it in the same case) and `on_failure` (only a vulnerable target could keep a change, and that change is harmless). Anything else sets `safe_by_default=False` and lives in `throwaway/`; the registry refuses the mix.
 
